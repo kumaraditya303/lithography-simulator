@@ -1,0 +1,42 @@
+uv 0.13.16 (x86_64-unknown-linux-gnu)
+## uv pip install: ordinary
+DEBUG Selecting: numpy==2.5.4 [compatible] (numpy-2.5.4-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl)
+DEBUG Selecting: scipy==1.18.1 [compatible] (scipy-1.18.1-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl)
+numpy 2.5.4 variant=None blas=scipy-openblas
+scipy 1.18.1 variant=None blas=scipy-openblas
+## uv pip install: raw
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+DEBUG Selecting: numpy==2.5.4 [compatible] (numpy-2.5.4-cp314-cp314-linux_x86_64-openblas.whl)
+DEBUG Selecting: scipy==1.18.1 [compatible] (scipy-1.18.1-cp314-cp314-linux_x86_64-openblas.whl)
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+numpy 2.5.4 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+scipy 1.18.1 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+## uv pip install: hosted
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+DEBUG Selecting: numpy==2.5.4 [compatible] (numpy-2.5.4-cp314-cp314-linux_x86_64-openblas.whl)
+DEBUG Selecting: scipy==1.18.1 [compatible] (scipy-1.18.1-cp314-cp314-linux_x86_64-openblas.whl)
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+numpy 2.5.4 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+scipy 1.18.1 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+## uv pip install: hosted-no-preview
+error: No solution found when resolving dependencies
+  cause: Because numpy==2.5.4 has only unsupported wheel variants and you require numpy==2.5.4, we can conclude that your requirements are unsatisfiable.
+## uv run: ordinary
+numpy 2.5.4 variant=None blas=scipy-openblas
+scipy 1.18.1 variant=None blas=scipy-openblas
+## uv run: variant flags, existing ordinary environment
+numpy 2.5.4 variant=None blas=scipy-openblas
+scipy 1.18.1 variant=None blas=scipy-openblas
+## uv run: variant flags and --reinstall
+numpy 2.5.4 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+scipy 1.18.1 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+## uv run: ordinary, existing variant environment
+numpy 2.5.4 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+scipy 1.18.1 variant={'openblas': {'blas_lapack': {'provider': ['openblas']}}} blas=scipy-openblas
+## uv lock --script with inline variant settings
+error: No solution found when resolving dependencies
+  cause: Because numpy==2.5.4 has no wheels with a matching Python version tag (e.g., `cp312`) and you require numpy==2.5.4, we can conclude that your requirements are unsatisfiable.

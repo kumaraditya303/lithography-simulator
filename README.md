@@ -78,5 +78,8 @@ uv run --no-project --with numpy==2.5.4 --with scipy==1.18.1 --with pytest \
 - [Feedback for uv](docs/uv-feedback.md), with an
   [installer-only reproducer](experiments/stage0/reproduce.sh). To report a
   problem, include its output.
+- [`--variants-target` experiments](experiments/stage0/variants-target.sh),
+  for uv 0.13.16 or later
+- [Draft comment for uv issue #22043](docs/uv-issue-22043-comment.md)
 - [Provenance](docs/provenance.md): the optical model is adapted from
   Terminal-Bench-Science under the Apache License 2.0.

@@ -114,3 +114,21 @@ On an Apple M4 with macOS 27.2.1 and CPython 3.14.10:
 
 No Linux wheel and no v4 or MKL wheel was run: this host cannot execute them.
 Transcript: [`uv-0.13.15-macos-arm64.txt`](../experiments/stage0/results/uv-0.13.15-macos-arm64.txt).
+
+On an x86-64-v3 Linux host (Ryzen 5 7535HS, Ubuntu 26.04.1 under WSL2, CPython
+3.12.3, 3.13.18, 3.14.7, 3.15.0rc1 and 3.14.7t):
+
+| Case | Selected | Works |
+|---|---|---|
+| `uv pip install`, PyPI | ordinary `manylinux_2_27_x86_64.manylinux_2_28_x86_64` wheels | Yes, all five Pythons |
+| `uv pip install`, either variant index | `openblas` for both; v4 + MKL passed over | Yes, 3.12 to 3.14 |
+| Hosted index, preview off | none: "only unsupported wheel variants" | Fails as expected |
+| `uv run`, inline variant settings | `openblas` for both | Yes |
+| `uv lock --script` | none, with a self-contradicting message | No |
+| `--variants-target`, v4 + MKL (uv 0.13.16) | `x8664v4_mkl` for both; `mkl` not installed | Installs; import fails |
+| `--variants-target`, v3 + OpenBLAS (uv 0.13.16) | `openblas` for both | Yes |
+
+The `openblas` wheels bundle the same OpenBLAS releases as PyPI's wheels, under
+the same file names, but the files differ.
+Transcripts: [`uv-0.13.15-linux-x86_64.txt`](../experiments/stage0/results/uv-0.13.15-linux-x86_64.txt),
+[`uv-0.13.16-variants-target-linux-x86_64.txt`](../experiments/stage0/results/uv-0.13.16-variants-target-linux-x86_64.txt).
