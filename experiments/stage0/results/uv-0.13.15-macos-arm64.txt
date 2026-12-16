@@ -1,0 +1,42 @@
+uv 0.13.15 (Homebrew 2026-12-12 aarch64-apple-darwin)
+## uv pip install: ordinary
+DEBUG Selecting: numpy==2.5.4 [compatible] (numpy-2.5.4-cp314-cp314-macosx_14_0_arm64.whl)
+DEBUG Selecting: scipy==1.18.1 [compatible] (scipy-1.18.1-cp314-cp314-macosx_14_0_arm64.whl)
+numpy 2.5.4 variant=None blas=accelerate
+scipy 1.18.1 variant=None blas=Accelerate
+## uv pip install: raw
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+DEBUG Selecting: numpy==2.5.4 [compatible] (numpy-2.5.4-cp314-cp314-macosx_14_0_arm64-accelerate.whl)
+DEBUG Selecting: scipy==1.18.1 [compatible] (scipy-1.18.1-cp314-cp314-macosx_14_0_arm64-accelerate.whl)
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+numpy 2.5.4 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=accelerate
+scipy 1.18.1 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=Accelerate
+## uv pip install: hosted
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+DEBUG Selecting: numpy==2.5.4 [compatible] (numpy-2.5.4-cp314-cp314-macosx_14_0_arm64-accelerate.whl)
+DEBUG Selecting: scipy==1.18.1 [compatible] (scipy-1.18.1-cp314-cp314-macosx_14_0_arm64-accelerate.whl)
+DEBUG Skipping unsupported wheel variant provider `aarch64_variant_provider.plugin:AArch64Plugin` for namespace `aarch64`
+DEBUG Skipping unsupported wheel variant provider `x86_64_variant_provider.plugin:X8664Plugin` for namespace `x86_64`
+numpy 2.5.4 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=accelerate
+scipy 1.18.1 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=Accelerate
+## uv pip install: hosted-no-preview
+error: No solution found when resolving dependencies
+  cause: Because numpy==2.5.4 has only unsupported wheel variants and you require numpy==2.5.4, we can conclude that your requirements are unsatisfiable.
+## uv run: ordinary
+numpy 2.5.4 variant=None blas=accelerate
+scipy 1.18.1 variant=None blas=Accelerate
+## uv run: variant flags, existing ordinary environment
+numpy 2.5.4 variant=None blas=accelerate
+scipy 1.18.1 variant=None blas=Accelerate
+## uv run: variant flags and --reinstall
+numpy 2.5.4 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=accelerate
+scipy 1.18.1 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=Accelerate
+## uv run: ordinary, existing variant environment
+numpy 2.5.4 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=accelerate
+scipy 1.18.1 variant={'accelerate': {'blas_lapack': {'provider': ['accelerate']}}} blas=Accelerate
+## uv lock --script with inline variant settings
+error: No solution found when resolving dependencies
+  cause: Because numpy==2.5.4 has only unsupported wheel variants and you require numpy==2.5.4, we can conclude that your requirements are unsatisfiable.

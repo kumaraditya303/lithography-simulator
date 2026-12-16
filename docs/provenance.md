@@ -1,0 +1,50 @@
+# Provenance
+
+The optical model in [`lithography.py`](../lithography.py) is adapted from one
+file of Terminal-Bench-Science:
+
+| | |
+|---|---|
+| Repository | <https://github.com/harbor-framework/terminal-bench-science> |
+| Revision | `d062d18d3fc276b10f02eaaff4a448d9728360f6` (15 December 2026) |
+| File last changed | `44115c9f9c839f3d274ee400dc58cf3aa6c6981d` (PR #701) |
+| Path | `tasks/physical-sciences/physics/inverse-lithography/environment/simulator.py` |
+| SHA-256 | `917ccb67778e0ff5e278f32a112f31c0baffc3981db3e5832cc623f80cda39ed` |
+| License | Apache-2.0, Copyright 2026 Harbor Framework Team |
+
+`LICENSE` is the upstream license file at that revision. The upstream repository
+has no `NOTICE` file. The benchmark canary comment is kept verbatim at the top
+of `lithography.py`.
+
+No other upstream file was used: no target pattern, hidden parameters,
+calibration service, verifier or oracle solution. The example masks and test
+masks here are synthetic and were written independently.
+
+## Changes to the adapted code
+
+Unchanged: the configuration and its validation, source sampling, frequency
+grid, vector pupil, defocus phase, TCC contractions, `np.linalg.eigh`, mode
+ordering and truncation, normalization, and shift conventions.
+
+Changed:
+
+- `numpy.fft` is replaced with `scipy.fft`, with explicit axes and `workers`.
+- Phase timers surround the existing operations.
+- The mode cache is still an `lru_cache` of 8 entries. It now stores read-only
+  arrays, and copies the retained modes so that the full eigenvector matrix can
+  be freed.
+- Complex and non-numeric masks are rejected instead of being converted, and
+  masks are converted to C order.
+- A warning is issued if mode truncation splits a degenerate eigenvalue cluster,
+  and a nonpositive open-field intensity is an error.
+
+## Reference data
+
+`tests/reference.npz` holds images computed by the unmodified upstream file. To
+regenerate it, or to also compare directly at 256 and 1024 pixels:
+
+```sh
+uv run --no-project --with numpy==2.5.4 python tests/generate_reference.py simulator.py
+UPSTREAM_SIMULATOR=simulator.py uv run --no-project --with numpy==2.5.4 \
+  --with scipy==1.18.1 --with pytest python -m pytest tests
+```

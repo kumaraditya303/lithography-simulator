@@ -1,0 +1,11 @@
+lithography-uv
+
+lithography.py contains code adapted from Terminal-Bench-Science
+Copyright 2026 Harbor Framework Team
+Licensed under the Apache License, Version 2.0 (see LICENSE)
+
+Source:   https://github.com/harbor-framework/terminal-bench-science
+Revision: d062d18d3fc276b10f02eaaff4a448d9728360f6
+Path:     tasks/physical-sciences/physics/inverse-lithography/environment/simulator.py
+
+The adapted file has been modified. docs/provenance.md describes the changes.
