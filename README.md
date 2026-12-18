@@ -80,6 +80,8 @@ uv run --no-project --with numpy==2.5.4 --with scipy==1.18.1 --with pytest \
   problem, include its output.
 - [`--variants-target` experiments](experiments/stage0/variants-target.sh),
   for uv 0.13.16 or later
+- [NumPy and SciPy start two OpenBLAS thread pools](docs/openblas-thread-pools.md),
+  and how one shared OpenBLAS package would fix it
 - [Draft comment for uv issue #22043](docs/uv-issue-22043-comment.md)
 - [Provenance](docs/provenance.md): the optical model is adapted from
   Terminal-Bench-Science under the Apache License 2.0.
