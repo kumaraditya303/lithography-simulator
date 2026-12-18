@@ -1,32 +1,75 @@
 # Computational lithography with wheel variants
 
-`lithography.py` simulates the image that a photomask projects onto a wafer. It
-is a small, real NumPy and SciPy workload, used here to try out
+[`src/simulator.py`](src/simulator.py) simulates the image that a photomask
+projects onto a wafer, and [`src/lithography.py`](src/lithography.py) is its
+command line. It is a small, real NumPy and SciPy workload, used here to try out
 [wheel variants](https://peps.python.org/pep-0825/) in uv.
 
 ```sh
-uv run lithography.py
-uv run lithography.py --size 1024 --mask contacts --focus-nm -60 0 60 \
-  --output-dir results/demo --preview
-uv run lithography.py --self-test
-uv run lithography.py --describe-environment
+uv run --python 3.13 src/lithography.py
+uv run --python 3.13 src/lithography.py --benchmark
+uv run --python 3.13 src/lithography.py --size 1024 --mask contacts \
+  --focus-nm -60 0 60 --output-dir results/demo --preview
+uv run --python 3.13 src/lithography.py --self-test
+uv run --python 3.13 src/lithography.py --describe-environment
 ```
 
-This uses ordinary wheels from PyPI. Python 3.12 or later is required.
+The dependencies are listed at the top of `src/lithography.py`, and
+[`uv.toml`](uv.toml) makes uv take NumPy and SciPy from the experimental
+WheelNext variant index. It needs uv 0.13.16 or later. The output names the
+variant of each package.
 
-## With wheel variants
+- **Python:** the variant index has wheels for CPython 3.12 to 3.15 but none
+  for free-threaded builds, so name a regular interpreter with `--python` if
+  uv would otherwise pick a free-threaded one.
+- **Ordinary PyPI wheels:** add `--no-config --reinstall`. uv reuses the
+  script's environment without checking which wheels it holds, so `--reinstall`
+  is needed on the first run after switching in either direction.
+
+## Benchmark
+
+`--benchmark` times four fixed cases and prints the median of `--repeat` (5)
+runs, with the time spent building the TCC (NumPy's BLAS), in the eigensolve
+(SciPy's LAPACK) and in FFTs.
 
 ```sh
-uv run experiments/lithography_variants.py --size 1024
+uv run --python 3.13 --reinstall src/lithography.py --benchmark              # variants
+uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark  # PyPI
+OPENBLAS_NUM_THREADS=32 uv run --python 3.13 src/lithography.py --benchmark  # fewer threads
 ```
 
-This runs the same script with NumPy and SciPy from the experimental WheelNext
-index. It has been tested with uv 0.13.15 on macOS arm64, where uv selects the
-Accelerate builds. The output names the variant of each package.
+Results on an AMD Ryzen Threadripper 3970X (32 cores, 64 threads, AVX2, no
+AVX-512), Linux 6.8, uv 0.13.16, CPython 3.13.18, NumPy 2.5.4, SciPy 1.18.1,
+18 December 2026. Each figure is the median of three interleaved processes, in
+milliseconds, with one FFT worker. uv selected the `openblas` variant of both
+packages.
 
-Use this file rather than adding `--preview-features wheel-variants --index ...`
-to the ordinary command: uv reuses the script's existing environment and silently
-ignores those options. See [docs/uv-feedback.md](docs/uv-feedback.md).
+| Case | PyPI, default | Variant, default | PyPI, 32 threads | Variant, 32 threads |
+|---|---:|---:|---:|---:|
+| Focus sweep, 16 × 512 px, cold | 3394 | 3283 | 2221 | 2225 |
+| One image, 1024 px, cold | 921 | 927 | 728 | 730 |
+| One image, 1024 px, warm | 499 | 502 | 519 | 506 |
+| One image, 2048 px, cold | 5483 | 5450 | 4997 | 4920 |
+
+Eigensolve time alone, same runs:
+
+| Case | PyPI, default | Variant, default | PyPI, 32 threads | Variant, 32 threads |
+|---|---:|---:|---:|---:|
+| Focus sweep, 16 × 512 px | 1146 | 1001 | 132 | 150 |
+| One image, 1024 px | 251 | 236 | 75 | 76 |
+| One image, 2048 px | 1257 | 1269 | 923 | 880 |
+
+- **The variant wheels are no faster than PyPI's here.** The `openblas` variant
+  bundles the same OpenBLAS releases as the PyPI wheels, and no x86-64-v3 build
+  exists. The only CPU-specific variant is x86-64-v4 with MKL, which this CPU
+  cannot run.
+- **Default thread settings are slower than 32 threads in every cold case.**
+  NumPy and SciPy each bundle their own OpenBLAS, and each starts a pool of 64
+  threads (190 threads in the process, 126 with the limit). The TCC and the
+  eigensolve alternate between the two pools, and the eigensolves of the focus
+  sweep take about eight times longer at the defaults. This is the same for
+  PyPI and variant wheels.
+- **Warm runs are unaffected**, because they use no BLAS.
 
 ## The model
 
@@ -34,7 +77,7 @@ The mask is illuminated at 193 nm through an immersion lens (NA 1.35) by four
 off-axis source poles. The script:
 
 1. builds the transmission cross-coefficient (TCC) matrix, using BLAS;
-2. finds its leading 24 eigenvectors, the coherent modes, using LAPACK;
+2. finds its leading 24 eigenvectors, the coherent modes, using SciPy's LAPACK;
 3. filters the mask with each mode, using SciPy's complex 2-D FFTs, and sums the
    intensities.
 
@@ -67,21 +110,11 @@ about 1.6 GiB.
 ## Tests
 
 ```sh
-uv run --no-project --with numpy==2.5.4 --with scipy==1.18.1 --with pytest \
-  python -m pytest tests
+uv run --python 3.13 --no-project --with numpy==2.5.4 --with scipy==1.18.1 \
+  --with pytest python -m pytest tests
 ```
 
 ## More
 
-- [Status and results](docs/status.md)
-- [Available variant wheels](docs/variant-inventory.md)
-- [Feedback for uv](docs/uv-feedback.md), with an
-  [installer-only reproducer](experiments/stage0/reproduce.sh). To report a
-  problem, include its output.
-- [`--variants-target` experiments](experiments/stage0/variants-target.sh),
-  for uv 0.13.16 or later
-- [NumPy and SciPy start two OpenBLAS thread pools](docs/openblas-thread-pools.md),
-  and how one shared OpenBLAS package would fix it
-- [Draft comment for uv issue #22043](docs/uv-issue-22043-comment.md)
 - [Provenance](docs/provenance.md): the optical model is adapted from
   Terminal-Bench-Science under the Apache License 2.0.

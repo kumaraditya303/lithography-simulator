@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 
 import lithography as lith
+import simulator as sim
 
 SCRIPT = Path(lith.__file__)
 SMALL = ["--size", "64", "--pixel-size-nm", "8"]
@@ -38,8 +39,8 @@ def test_focus_sweep_outputs(tmp_path):
     mask = np.load(output / "mask.npy")
     for entry in summary["results"]:
         image = np.load(output / entry["aerial"])
-        config = lith.OpticalConfig(pixel_size_nm=8.0, defocus_nm=entry["focus_nm"])
-        np.testing.assert_array_equal(image, lith.simulate_aerial_image(mask, config))
+        config = sim.OpticalConfig(pixel_size_nm=8.0, defocus_nm=entry["focus_nm"])
+        np.testing.assert_array_equal(image, sim.simulate_aerial_image(mask, config))
         assert entry["metrics"]["intensity_max"] == image.max()
         preview = (output / entry["preview"]).read_bytes()
         assert preview.startswith(b"P5\n64 64\n255\n") and max(preview[13:]) == 255

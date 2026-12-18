@@ -1,6 +1,6 @@
 # Provenance
 
-The optical model in [`lithography.py`](../lithography.py) is adapted from one
+The optical model in [`src/simulator.py`](../src/simulator.py) is adapted from one
 file of Terminal-Bench-Science:
 
 | | |
@@ -14,7 +14,7 @@ file of Terminal-Bench-Science:
 
 `LICENSE` is the upstream license file at that revision. The upstream repository
 has no `NOTICE` file. The benchmark canary comment is kept verbatim at the top
-of `lithography.py`.
+of `src/simulator.py`.
 
 No other upstream file was used: no target pattern, hidden parameters,
 calibration service, verifier or oracle solution. The example masks and test
@@ -23,11 +23,13 @@ masks here are synthetic and were written independently.
 ## Changes to the adapted code
 
 Unchanged: the configuration and its validation, source sampling, frequency
-grid, vector pupil, defocus phase, TCC contractions, `np.linalg.eigh`, mode
-ordering and truncation, normalization, and shift conventions.
+grid, vector pupil, defocus phase, TCC contractions, mode ordering and
+truncation, normalization, and shift conventions.
 
 Changed:
 
+- `np.linalg.eigh` on the whole TCC is replaced with `scipy.linalg.eigh`,
+  which computes only the retained modes and one more for the gap check.
 - `numpy.fft` is replaced with `scipy.fft`, with explicit axes and `workers`.
 - Phase timers surround the existing operations.
 - The mode cache is still an `lru_cache` of 8 entries. It now stores read-only

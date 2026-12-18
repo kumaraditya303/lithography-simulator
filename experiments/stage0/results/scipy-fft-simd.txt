@@ -1,3 +1,0 @@
-openblas scipy/fft/_duccfft/pyduccfft.cpython-314-x86_64-linux-gnu.so 2120776 {'xmm': 90955} fma 0 {'addpd': 2978, 'vaddpd': 0} 
-v4_mkl scipy/fft/_duccfft/pyduccfft.cpython-314-x86_64-linux-gnu.so 2560600 {'xmm': 90263, 'zmm': 10577, 'ymm': 35924} fma 9780 {'addpd': 0, 'vaddpd': 2418} 
-pypi scipy/fft/_duccfft/pyduccfft.cpython-314-x86_64-linux-gnu.so 2385296 {'xmm': 121729} fma 0 {'addpd': 2651, 'vaddpd': 0} 

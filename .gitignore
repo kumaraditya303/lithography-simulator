@@ -4,3 +4,5 @@ __pycache__/
 *.whl
 /results/
 *.py.lock
+.vscode/
+.ruff_cache/

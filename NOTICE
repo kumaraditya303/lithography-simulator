@@ -1,6 +1,6 @@
 lithography-uv
 
-lithography.py contains code adapted from Terminal-Bench-Science
+src/simulator.py contains code adapted from Terminal-Bench-Science
 Copyright 2026 Harbor Framework Team
 Licensed under the Apache License, Version 2.0 (see LICENSE)
 

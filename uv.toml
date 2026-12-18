@@ -1,0 +1,13 @@
+# Settings for uv in this directory: take NumPy and SciPy from the
+# experimental WheelNext wheel variant index, and everything else from PyPI.
+required-version = ">=0.13.16"
+preview-features = ["wheel-variants"]
+
+[[index]]
+name = "wheelnext-variants"
+url = "https://wheelnext.github.io/variants-index/v0.2.0/"
+
+[[index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true
