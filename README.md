@@ -116,5 +116,9 @@ uv run --python 3.13 --no-project --with numpy==2.5.4 --with scipy==1.18.1 \
 
 ## More
 
+- [Report](docs/variant-benchmark.md): the workflow, what wheel variants change
+  for it, and Accelerate against OpenBLAS on an Apple M4.
+- [Feedback on wheel variants in uv](docs/uv-feedback.md): what got in the way
+  while running this script.
 - [Provenance](docs/provenance.md): the optical model is adapted from
   Terminal-Bench-Science under the Apache License 2.0.
