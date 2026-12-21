@@ -57,7 +57,12 @@ a { color: var(--shared); }
 button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
 /* Hero */
-.hero { gap: 24px; }
+.hero { gap: 28px; }
+.hero-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px; align-items: center; }
+.hero-text { display: grid; gap: 20px; }
+.hero-art { margin: 0; display: grid; gap: 8px; }
+.hero-art canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(14, 61, 126, 0.55); }
+.hero-art figcaption { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
 .hero .lead { font-size: 1.2rem; color: var(--muted); }
 .stats { display: flex; gap: 40px; flex-wrap: wrap; margin-top: 8px; }
 .stat b { display: block; font-size: 3rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
@@ -89,15 +94,34 @@ input[type="range"] { width: 100%; accent-color: var(--amber); }
 .step { display: grid; gap: 8px; align-content: start; }
 .step .n { font: 600 0.8rem var(--mono); color: var(--amber); }
 .step .lib { font: 0.8rem var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.step canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; background: #050b14; }
 .callout { border-left: 3px solid var(--amber); padding: 4px 0 4px 16px; }
 
-/* Libraries */
+/* Thread pools */
 .pools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.pool { display: grid; gap: 12px; align-content: start; }
-.stack { display: grid; gap: 6px; }
-.stack div { display: flex; gap: 6px; }
-.stack span { font: 0.8rem var(--mono); padding: 5px 9px; border-radius: 6px; border: 1px solid var(--line); }
-.stack span.blas { border: 0; }
+.pool { display: grid; gap: 14px; align-content: start; }
+.pool-row { display: grid; gap: 6px; }
+.pool-row .who { font: 0.8rem var(--mono); color: var(--muted); }
+.threads { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; }
+.threads i { aspect-ratio: 1; border-radius: 2px; background: var(--pypi); }
+.threads.shared i { background: var(--shared); }
+.pool .total { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+.pool .total b { color: var(--ink); font-size: 1.4rem; font-weight: 800; margin-right: 6px; }
+
+/* Wheel filename */
+.wheel { display: grid; gap: 16px; }
+.filename { display: flex; flex-wrap: wrap; align-items: flex-end; font: 0.95rem var(--mono); row-gap: 10px; }
+.filename span { display: grid; gap: 4px; }
+.filename span b { font-weight: 400; padding: 2px 2px 2px 0; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.filename span small { font: 0.7rem var(--display); color: var(--muted); }
+.filename span.new b { border-bottom-color: var(--shared); color: var(--shared); }
+.filename span.new small { color: var(--ink); }
+.props { display: flex; gap: 8px; flex-wrap: wrap; }
+.props code { padding: 4px 10px; border-radius: 6px; background: color-mix(in srgb, var(--shared) 12%, transparent); }
+.compare { width: 100%; margin: 0; }
+.compare th:first-child, .compare td:first-child { width: 40%; color: var(--muted); }
+.compare th, .compare td { padding: 10px 14px 10px 0; text-align: left; }
+.compare td.yes { font-weight: 600; }
 
 
 /* Results */
@@ -131,7 +155,7 @@ th:first-child, td:first-child { text-align: left; }
 footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 24px; }
 
 @media (max-width: 720px) {
-  .pools, .steps { grid-template-columns: 1fr; }
+  .pools, .steps, .hero-top { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -139,12 +163,20 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <main>
 
 <section class="hero">
+  <div class="hero-top">
+  <div class="hero-text">
   <h1>Simulating how a chip is printed, and making it faster with wheel variants</h1>
   <p class="lead">Computational lithography predicts the pattern which a photomask prints on a silicon wafer. Chip makers run these simulations many times for every mask, across many focus settings, before the mask is made. Most of the time goes to dense linear algebra, which in Python means numpy and scipy and the BLAS library they are built against.</p>
   <p class="lead">This page walks through a small lithography simulator written with numpy and scipy, what each step of it computes, and how wheel variants of numpy and scipy which share one OpenBLAS make a focus sweep 1.8× faster, with the same code and the same package versions.</p>
   <div class="stats">
     <div class="stat"><b class="accent" id="hero-speedup">1.8×</b><span>focus sweep, 16 focus values</span></div>
     <div class="stat"><b id="hero-eig">9×</b><span>eigensolves in that sweep</span></div>
+  </div>
+  </div>
+  <figure class="hero-art">
+    <canvas id="hero-canvas" width="512" height="512" aria-label="A mask of contact holes, and the aerial image it prints"></canvas>
+    <figcaption><span>Mask</span><span>Simulated aerial image</span></figcaption>
+  </figure>
   </div>
   <nav class="toc" aria-label="Sections">
     <a href="#printing">Lithography</a>
@@ -204,9 +236,9 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <h2>The simulation</h2>
   <p>The light doesn't arrive from one direction. It comes from four patches around the edge of the lens, and every point of them lights the mask from a different angle. Simulating each angle on its own would be slow, so the simulator uses the Hopkins method, which combines the light source and the lens into one matrix. It has three steps:</p>
   <div class="steps">
-    <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">A matrix which says how the light source and the lens affect every pair of spatial frequencies in the mask. Building it is matrix multiplication.</span><span class="lib">numpy, BLAS</span></div>
-    <div class="card step"><span class="n">2</span><h3>Coherent modes</h3><span class="muted">The 24 leading eigenvectors of the TCC. Each one is a filter which can be applied with a single FFT.</span><span class="lib">scipy, LAPACK</span></div>
-    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">The mask is filtered with each of the 24 modes, and the intensities are added up.</span><span class="lib">scipy, FFT</span></div>
+    <div class="card step"><canvas id="step-tcc" width="225" height="225" aria-label="Magnitude of the TCC"></canvas><span class="n">1</span><h3>TCC matrix</h3><span class="muted">A matrix which says how the light source and the lens affect every pair of spatial frequencies in the mask. Building it is matrix multiplication.</span><span class="lib">numpy, BLAS</span></div>
+    <div class="card step"><canvas id="step-modes" width="256" height="256" aria-label="The first four coherent modes"></canvas><span class="n">2</span><h3>Coherent modes</h3><span class="muted">The 24 leading eigenvectors of the TCC. Each one is a filter which can be applied with a single FFT.</span><span class="lib">scipy, LAPACK</span></div>
+    <div class="card step"><canvas id="step-image" width="256" height="256" aria-label="Aerial image of contact holes"></canvas><span class="n">3</span><h3>Aerial image</h3><span class="muted">The mask is filtered with each of the 24 modes, and the intensities are added up.</span><span class="lib">scipy, FFT</span></div>
   </div>
   <p>Steps 1 and 2 depend on the light, the lens and the focus, but not on the mask. A new mask at a focus value which was already computed only needs step 3. A new focus value needs all three steps, so a focus sweep of 16 values does the linear algebra 16 times.</p>
 </section>
@@ -217,14 +249,14 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p>A wheel is a prebuilt package, which is what <code>pip install</code> and <code>uv</code> download. PyPI's numpy and scipy wheels each bundle their own copy of OpenBLAS, so a process which imports both has two copies and two thread pools.</p>
   <div class="pools">
     <div class="card pool"><h3>PyPI wheels</h3>
-      <div class="stack"><div><span>numpy</span><span class="blas" style="background:var(--pypi)">OpenBLAS 0.3.34</span></div>
-      <div><span>scipy</span><span class="blas" style="background:var(--pypi)">OpenBLAS 0.3.31</span></div></div>
-      <span class="muted small">2 thread pools, 190 threads in the process</span></div>
+      <div class="pool-row"><span class="who">numpy → its own OpenBLAS 0.3.34</span><div class="threads" data-threads="64"></div></div>
+      <div class="pool-row"><span class="who">scipy → its own OpenBLAS 0.3.31</span><div class="threads" data-threads="64"></div></div>
+      <span class="total"><b>190</b>threads in the process, 2 pools</span></div>
     <div class="card pool"><h3>Shared OpenBLAS wheels</h3>
-      <div class="stack"><div><span>numpy</span><span>scipy</span></div>
-      <div><span class="blas" style="background:var(--shared);color:#fff">scipy-openblas64 0.3.34</span></div></div>
-      <span class="muted small">1 thread pool, 127 threads in the process</span></div>
+      <div class="pool-row"><span class="who">numpy and scipy → scipy-openblas64 0.3.34</span><div class="threads shared" data-threads="64"></div></div>
+      <span class="total"><b>127</b>threads in the process, 1 pool</span></div>
   </div>
+  <p class="muted small">Each square is one thread of a pool, one per CPU on the 64-thread benchmark host.</p>
   <h3>Oversubscription</h3>
   <p>Each pool starts one worker thread per CPU, so the two pools together have about twice as many threads as there are CPUs. This is called oversubscription. Step 1 runs on numpy's pool and step 2 on scipy's, one after the other, 16 times in a focus sweep.</p>
   <p>With numpy and scipy built to load the same OpenBLAS from the <code>scipy-openblas64</code> wheel, there is one pool, and the process has 127 threads instead of 190. The eigensolves of the focus sweep take <b class="mono" id="eig-shared"></b> instead of <b class="mono" id="eig-pypi"></b>.</p>
@@ -234,10 +266,27 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <h2>Wheel variants</h2>
   <p>A wheel's filename can say which Python, operating system and CPU architecture it is for, and nothing else. It can't say which BLAS it uses or that it needs AVX2, so PyPI has one build per platform, which has to run on every machine.</p>
   <p><a href="https://peps.python.org/pep-0825/">Wheel variants</a> (PEP 825) add properties to a wheel, such as <code>blas_lapack :: provider :: openblas64</code> or <code>x86_64 :: level :: v3</code>. The installer checks what the machine supports and picks the best matching build. uv supports this as a preview feature.</p>
+  <div class="card wheel">
+    <div class="filename" aria-label="Parts of a wheel filename">
+      <span><b>scipy-</b><small>name</small></span><span><b>1.18.1-</b><small>version</small></span><span><b>cp313-</b><small>Python</small></span><span><b>cp313-</b><small>ABI</small></span><span><b>manylinux_…_x86_64-</b><small>platform</small></span><span class="new"><b>x8664v3_openblas64</b><small>variant label</small></span><span><b>.whl</b><small>&nbsp;</small></span>
+    </div>
+    <div class="props"><code>x86_64 :: level :: v3</code><code>blas_lapack :: provider :: openblas64</code></div>
+  </div>
   <h3>x86-64-v3 and AVX2</h3>
-  <p>The shared OpenBLAS wheels are also <code>x8664v3</code> builds. x86-64-v3 is a CPU level which includes AVX2 and FMA, vector instructions which most x86 CPUs from the last ten years have. PyPI's wheels also have to run on older CPUs, so numpy and scipy are compiled for a lower baseline without AVX2. numpy works around this for some of its functions by picking an AVX2 version at run time. Most of scipy's compiled code does not do that, so it runs without AVX2.</p>
-  <p>A v3 build lets the compiler use AVX2 everywhere, and with variants the installer only picks it on a CPU which has AVX2. On any other CPU it falls back to the ordinary build. Without variants there is no way to publish such a build on PyPI.</p>
-  <p>OpenBLAS already picks AVX2 kernels at run time in both builds, so this does not change steps 1 and 2. It does make the FFTs in step 3 faster: <code>scipy.fft</code> is C++ code compiled as part of scipy, and the v3 build uses AVX2 for it.</p>
+  <p>x86-64-v3 is a CPU level which includes AVX2 and FMA, vector instructions which most x86 CPUs from the last ten years have. PyPI's wheels also have to run on older CPUs, so numpy and scipy are compiled for a lower baseline without AVX2. A v3 build lets the compiler use AVX2 everywhere, and with variants the installer only picks it on a CPU which has AVX2.</p>
+  <p>OpenBLAS already picks AVX2 kernels at run time in both builds, so this does not change steps 1 and 2. It does make the FFTs in step 3 faster, because <code>scipy.fft</code> is C++ code compiled as part of scipy.</p>
+  <div class="card">
+    <table class="compare">
+      <thead><tr><th></th><th>PyPI wheels</th><th>Shared OpenBLAS variant</th></tr></thead>
+      <tbody>
+        <tr><td>OpenBLAS copies</td><td>2</td><td class="yes">1</td></tr>
+        <tr><td>Thread pools</td><td>2</td><td class="yes">1</td></tr>
+        <tr><td>Threads in the process</td><td>190</td><td class="yes">127</td></tr>
+        <tr><td>Compiler baseline</td><td>x86-64</td><td class="yes">x86-64-v3</td></tr>
+        <tr><td>AVX2 in <code>scipy.fft</code></td><td>No</td><td class="yes">Yes</td></tr>
+      </tbody>
+    </table>
+  </div>
   <p class="muted">The shared OpenBLAS wheels were built for this comparison from the WheelNext forks of numpy and scipy. They are not published.</p>
 </section>
 
@@ -245,11 +294,13 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <h2>Results</h2>
   <p>Total time of each benchmark case on a 32-core Linux host.</p>
 
+  <div class="card" style="display:grid;gap:22px">
   <div class="legend">
     <span><span class="swatch" style="background:var(--pypi)"></span>PyPI wheels</span>
     <span><span class="swatch" style="background:var(--shared)"></span>Shared OpenBLAS wheels</span>
   </div>
   <div class="bars" id="bars"></div>
+  </div>
   <p class="muted small" id="bench-note"></p>
   <details>
     <summary>Show as a table</summary>
@@ -293,8 +344,8 @@ function pixels(b64) {
   if (!decoded.has(b64)) decoded.set(b64, Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
   return decoded.get(b64);
 }
-function draw(canvas, b64, gray) {
-  const side = DEMO.side, small = document.createElement("canvas");
+function draw(canvas, b64, gray, side = DEMO.side) {
+  const small = document.createElement("canvas");
   small.width = small.height = side;
   const sctx = small.getContext("2d"), img = sctx.createImageData(side, side), data = pixels(b64);
   for (let i = 0; i < data.length; i++) {
@@ -385,6 +436,40 @@ for (const button of document.querySelectorAll("[data-copy]")) {
 }
 
 renderViewer();
+
+// Hero: the mask on one side of a diagonal, its aerial image on the other
+(function hero() {
+  const canvas = document.getElementById("hero-canvas"), ctx = canvas.getContext("2d");
+  const masked = document.createElement("canvas"), image = document.createElement("canvas");
+  masked.width = masked.height = image.width = image.height = canvas.width;
+  draw(masked, DEMO.masks.contacts.mask, true);
+  draw(image, DEMO.masks.contacts.frames[0]);
+  const w = canvas.width;
+  ctx.drawImage(image, 0, 0);
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(w * 0.62, 0); ctx.lineTo(w * 0.38, w); ctx.lineTo(0, w); ctx.closePath();
+  ctx.clip(); ctx.drawImage(masked, 0, 0); ctx.restore();
+  ctx.strokeStyle = "#e0a526"; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(w * 0.62, 0); ctx.lineTo(w * 0.38, w); ctx.stroke();
+})();
+
+// Steps: the TCC, the first four modes and the aerial image
+(function steps() {
+  const optics = DEMO.optics;
+  draw(document.getElementById("step-tcc"), optics.tcc, false, optics.tcc_side);
+  const modes = document.getElementById("step-modes"), ctx = modes.getContext("2d"), half = modes.width / 2;
+  optics.modes.forEach((b64, i) => {
+    const tile = document.createElement("canvas"); tile.width = tile.height = half;
+    draw(tile, b64, false, optics.mode_side);
+    ctx.drawImage(tile, (i % 2) * half, Math.floor(i / 2) * half);
+  });
+  ctx.fillStyle = "#050b14"; ctx.fillRect(half - 1, 0, 2, modes.height); ctx.fillRect(0, half - 1, modes.width, 2);
+  draw(document.getElementById("step-image"), DEMO.masks.contacts.frames[0]);
+})();
+
+// Thread pools: one square per thread
+for (const row of document.querySelectorAll("[data-threads]"))
+  for (let i = 0; i < Number(row.dataset.threads); i++) row.append(document.createElement("i"));
 </script>
 </body>
 </html>
