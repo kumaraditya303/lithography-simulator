@@ -18,6 +18,11 @@
       "label": "Shared OpenBLAS variant",
       "openblas_pools": 1,
       "process_threads": 127
+    },
+    "mkl": {
+      "label": "Shared MKL variant",
+      "blas_pools": 1,
+      "process_threads": 95
     }
   },
   "cases": [
@@ -79,5 +84,69 @@
         "shared": 383
       }
     }
-  ]
+  ],
+  "mkl_session": {
+    "note": "A second session on the same host and date, which added the x8664v3_mkl wheels (MKL 2026.3.0). Each wheel set was run in two processes, alternating between the sets, with --repeat 2 in each. Times are the mean of the two processes in milliseconds. Compare `mkl` with the `pypi` and `shared` values here, not with those of the first session in `cases`.",
+    "processes": 2,
+    "cases": [
+      {
+        "name": "Focus sweep, 16 × 512 px, cold",
+        "total": {
+          "pypi": 3321,
+          "shared": 1841,
+          "mkl": 1790
+        },
+        "steps": {
+          "tcc": {
+            "pypi": 263,
+            "shared": 237,
+            "mkl": 249
+          },
+          "eigensolve": {
+            "pypi": 1237,
+            "shared": 115,
+            "mkl": 97
+          },
+          "fft": {
+            "pypi": 953,
+            "shared": 676,
+            "mkl": 562
+          }
+        }
+      },
+      {
+        "name": "One image, 1024 px, cold",
+        "total": {
+          "pypi": 878,
+          "shared": 684,
+          "mkl": 595
+        },
+        "steps": {
+          "tcc": {
+            "pypi": 147,
+            "shared": 129,
+            "mkl": 98
+          },
+          "eigensolve": {
+            "pypi": 220,
+            "shared": 119,
+            "mkl": 79
+          },
+          "fft": {
+            "pypi": 269,
+            "shared": 182,
+            "mkl": 174
+          }
+        }
+      },
+      {
+        "name": "One image, 1024 px, warm",
+        "total": {
+          "pypi": 481,
+          "shared": 403,
+          "mkl": 385
+        }
+      }
+    ]
+  }
 }

@@ -1,0 +1,79 @@
+diff --git a/build-variants.sh b/build-variants.sh
+index 93e5098..e9e7423 100755
+--- a/build-variants.sh
++++ b/build-variants.sh
+@@ -6,11 +6,19 @@ pip config set global.extra-index-url https://pypi.anaconda.org/mgorny/simple
+ 
+ LABEL=${BLAS:-openblas}
+ case ${BLAS:-openblas} in
+-	openblas|openblas64)
++	openblas)
+ 		export PKG_CONFIG_PATH=${PWD}
+ 		;;
++	openblas64)
++		# Do not bundle OpenBLAS: load the one in the scipy-openblas64 wheel,
++		# which NumPy and SciPy then share.
++		echo "import scipy_openblas64  # noqa: F401" > scipy/_distributor_init_local.py
++		AUDITWHEEL_EXCLUDE="--exclude libscipy_openblas64_.so"
++		export PKG_CONFIG_PATH=${PWD}
++		set -- "${@}" -Csetup-args=-Duse-ilp64=true
++		;;
+ 	mkl)
+-		pip install mkl-devel
++		pip install mkl-devel${MKL_VERSION:+==${MKL_VERSION}}
+ 		export LDFLAGS="$LDFLAGS -Wl,-rpath,\$ORIGIN/../../../.."
+ 		;;
+ esac
+@@ -29,6 +37,11 @@ if ! grep -q Ubuntu /etc/os-release; then
+ fi
+ 
+ . tools/wheels/cibw_before_build.sh "${PWD}"
++if [ "${BLAS}" = openblas64 ]; then
++	# The library is loaded by _distributor_init_local.py: leave no run path
++	# to the build environment's copy in the extension modules.
++	sed -i -e 's/ -Wl,-rpath,${libdir}//' "${pkgconf_path}/scipy-openblas.pc"
++fi
+ export PKG_CONFIG_PATH=${pkgconf_path}:$(python -c "import sys; print(sys.prefix)")/lib/pkgconfig
+ pip install build auditwheel delocate patchelf
+ python -m build -w "${@}"
+@@ -41,7 +54,7 @@ old_name=${1#*/}
+ mv "${1}" "${1%-*}.whl"
+ 
+ if grep -q Ubuntu /etc/os-release; then
+-	auditwheel repair --exclude 'libmkl*' dist/*.whl
++	auditwheel repair ${AUDITWHEEL_EXCLUDE} --exclude 'libmkl*' dist/*.whl
+ 	mv wheelhouse/*.whl "wheelhouse/${old_name}"
+ else
+ 	delocate-wheel -w wheelhouse dist/*.whl
+diff --git a/pyproject.toml b/pyproject.toml
+index 6cb8e51..ab8da5a 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -45,6 +45,7 @@ maintainers = [
+ #     https://scipy.github.io/devdocs/dev/core-dev/index.html#version-ranges-for-numpy-and-other-dependencies
+ requires-python = ">=3.12"  # keep in sync with `min_python_version` in meson.build
+ dependencies = [
++    "scipy-openblas64; 'blas_lapack::provider::openblas64' in variant_properties",
+     "mkl; 'blas_lapack::provider::mkl' in variant_properties",
+     # free-threaded CPython support requires more
+     # recent NumPy release at runtime (>= 2.1.3)
+@@ -154,6 +155,10 @@ x86_64 = {level = ["v3"]}
+ [variant.variants.mkl]
+ blas_lapack = {provider = ["mkl"]}
+ 
++[variant.variants.x8664v3_mkl]
++blas_lapack = {provider = ["mkl"]}
++x86_64 = {level = ["v3"]}
++
+ [variant.variants.x8664v4_mkl]
+ blas_lapack = {provider = ["mkl"]}
+ x86_64 = {level = ["v4"]}
+diff --git a/requirements/openblas64.txt b/requirements/openblas64.txt
+index d790919..25b927c 100644
+--- a/requirements/openblas64.txt
++++ b/requirements/openblas64.txt
+@@ -1,2 +1,2 @@
+-scipy-openblas32==0.3.31.22.0
+-scipy-openblas64==0.3.31.22.0
++scipy-openblas32==0.3.34.106.0
++scipy-openblas64==0.3.34.106.0

@@ -1,0 +1,159 @@
+diff --git a/build-variants.sh b/build-variants.sh
+index 86ccab3..60370ba 100644
+--- a/build-variants.sh
++++ b/build-variants.sh
+@@ -10,23 +10,38 @@ case ${BLAS:-openblas} in
+ 	openblas)
+ 		export INSTALL_OPENBLAS=true
+ 		;;
++	openblas64)
++		# Do not bundle OpenBLAS: load the one in the scipy-openblas64 wheel,
++		# which NumPy and SciPy then share.
++		echo "import scipy_openblas64  # noqa: F401" > numpy/_distributor_init_local.py
++		AUDITWHEEL_EXCLUDE="--exclude libscipy_openblas64_.so"
++		export INSTALL_OPENBLAS=true
++		;;
+ 	mkl)
+-		pip install mkl-devel
++		pip install mkl-devel${MKL_VERSION:+==${MKL_VERSION}}
+ 		export LDFLAGS="$LDFLAGS -Wl,-rpath,\$ORIGIN/../../../.."
+ 		;;
+ esac
+ 
+ if [ -n "${X8664}" ]; then
+-	if [ "${X8664}" != "v4" -o "${BLAS}" != "mkl" ]; then
+-		echo "Unsupported variant"
+-		exit 1
+-	fi
+-	LABEL=x8664v4_${LABEL}
++	case ${X8664}_${BLAS} in
++		v4_mkl|v3_mkl|v3_openblas64) ;;
++		*)
++			echo "Unsupported variant"
++			exit 1
++			;;
++	esac
++	LABEL=x8664${X8664}_${LABEL}
+ fi
+ 
+ set -- "${@}" -Cvariant-label=${LABEL}
+ 
+ . tools/wheels/cibw_before_build.sh "${PWD}"
++if [ "${BLAS}" = openblas64 ]; then
++	# The library is loaded by _distributor_init_local.py: leave no run path
++	# to the build environment's copy in the extension modules.
++	sed -i -e 's/ -Wl,-rpath,${libdir}//' "${pkgconf_path}/scipy-openblas.pc"
++fi
+ export PKG_CONFIG_PATH=${pkgconf_path}:$(python -c "import sys; print(sys.prefix)")/lib/pkgconfig
+ pip install build auditwheel delocate patchelf
+ python -m build -w "${@}"
+@@ -39,7 +54,7 @@ old_name=${1#*/}
+ mv "${1}" "${1%-*}.whl"
+ 
+ if grep -q Ubuntu /etc/os-release; then
+-	auditwheel repair --exclude 'libmkl*' --exclude 'libiomp*' dist/*.whl
++	auditwheel repair ${AUDITWHEEL_EXCLUDE} --exclude 'libmkl*' --exclude 'libiomp*' dist/*.whl
+ 	mv wheelhouse/*.whl "wheelhouse/${old_name}"
+ else
+ 	delocate-wheel -w wheelhouse dist/*.whl
+diff --git a/meson.build b/meson.build
+index 1e8f18a..18a4f2e 100644
+--- a/meson.build
++++ b/meson.build
+@@ -91,6 +91,9 @@ foreach variant_meta : get_option('variant')
+   endif
+   if split_meta[0].strip() == 'blas_lapack' and split_meta[1].strip() == 'provider'
+     blas_variant = split_meta[2].strip()
++    if blas_variant == 'openblas64'
++      blas_variant = 'scipy-openblas'
++    endif
+   elif split_meta[0].strip() == 'x86_64' and split_meta[1].strip() == 'level'
+     if host_machine.cpu_family() != 'x86_64'
+       error('Variant valid only on x86_64: ' + variant_meta)
+diff --git a/meson_cpu/x86/meson.build b/meson_cpu/x86/meson.build
+index 7feaafd..449ddae 100644
+--- a/meson_cpu/x86/meson.build
++++ b/meson_cpu/x86/meson.build
+@@ -8,10 +8,10 @@ if x86_64_variant != ''
+     CPU_CONF_BASELINE = 'min'
+     CPU_CONF_DISPATCH = ''
+   elif x86_64_variant == 'v2'
+-    CPU_CONF_BASELINE = 'SSE42'
++    CPU_CONF_BASELINE = 'X86_V2'
+     CPU_CONF_DISPATCH = ''
+   elif x86_64_variant == 'v3'
+-    CPU_CONF_BASELINE = 'AVX2'
++    CPU_CONF_BASELINE = 'X86_V3'
+     CPU_CONF_DISPATCH = ''
+   elif x86_64_variant == 'v4'
+     CPU_CONF_BASELINE = 'AVX512_SKX'
+diff --git a/numpy/meson.build b/numpy/meson.build
+index 12f6aef..114d05a 100644
+--- a/numpy/meson.build
++++ b/numpy/meson.build
+@@ -105,6 +105,11 @@ if _threading_opt == 'auto'
+ else
+   mkl_opts = ['threading: ' + _threading_opt]
+ endif
++if blas_variant == 'mkl'
++  # Link the single dynamic library, libmkl_rt, as SciPy's mkl variant does,
++  # so that both packages use one MKL with one threading layer.
++  mkl_opts = ['threading: iomp', 'sdl: true']
++endif
+ blas_opts = {'mkl': mkl_opts}
+ mkl_version_req = '>=2023.0'  # see gh-24824
+ mkl_may_use_sdl = not use_ilp64 and _threading_opt in ['auto', 'iomp']
+diff --git a/pyproject.toml b/pyproject.toml
+index 6560ace..c74ddd3 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -7,7 +7,7 @@ requires = [
+ 
+ [project]
+ name = "numpy"
+-version = "2.5.4"
++version = "2.5.4.post1"
+ description = "Fundamental package for array computing in Python"
+ authors = [{name = "Travis E. Oliphant et al."}]
+ maintainers = [
+@@ -83,6 +83,7 @@ license-files = [
+ # just not in Core Metadata and in the .dist-info directory.
+ 
+ dependencies = [
++    "scipy-openblas64; 'blas_lapack::provider::openblas64' in variant_properties",
+     'mkl; "blas_lapack::provider::mkl" in variant_properties',
+ ]
+ 
+@@ -112,14 +113,12 @@ namespace = ["x86_64", "aarch64", "blas_lapack"]
+ 
+ [variant.providers.aarch64]
+ requires = ["aarch64-variant-provider"]
+-plugin-api = "aarch64_variant_provider.plugin:AArch64Plugin"
+ 
+ [variant.providers.blas_lapack]
+ build-requires = ["blas-lapack-variant-provider"]
+ 
+ [variant.providers.x86_64]
+ requires = ["x86_64-variant-provider"]
+-plugin-api = "x86_64_variant_provider.plugin:X8664Plugin"
+ 
+ [variant.variants.accelerate]
+ blas_lapack = {provider = ["accelerate"]}
+@@ -127,9 +126,17 @@ blas_lapack = {provider = ["accelerate"]}
+ [variant.variants.openblas]
+ blas_lapack = {provider = ["openblas"]}
+ 
++[variant.variants.x8664v3_openblas64]
++blas_lapack = {provider = ["openblas64"]}
++x86_64 = {level = ["v3"]}
++
+ [variant.variants.mkl]
+ blas_lapack = {provider = ["mkl"]}
+ 
++[variant.variants.x8664v3_mkl]
++blas_lapack = {provider = ["mkl"]}
++x86_64 = {level = ["v3"]}
++
+ [variant.variants.x8664v4_mkl]
+ blas_lapack = {provider = ["mkl"]}
+ x86_64 = {level = ["v4"]}
