@@ -16,7 +16,7 @@ import nbformat
 from nbconvert import HTMLExporter
 
 ROOT = Path(__file__).resolve().parent.parent
-REPOSITORY = "https://github.com/kumaraditya303/computational-lithography/blob/main/"
+REPOSITORY = "https://github.com/kumaraditya303/lithography-simulator/blob/main/"
 
 
 def main() -> None:

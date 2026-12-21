@@ -161,6 +161,9 @@ uv run --python 3.13 site/make_notebook.py
 python -m http.server -d site
 ```
 
+`.github/workflows/pages.yml` publishes it to GitHub Pages when `site/`
+changes on `main`.
+
 ## Output
 
 Files are only written with `--output-dir`, which must be new or empty:

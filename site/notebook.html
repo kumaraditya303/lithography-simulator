@@ -7806,7 +7806,7 @@ a.anchor-link {
 The features are smaller than the wavelength of the light (193 nm here), so what
 lands on the wafer is not a sharp copy of the mask. It is a blurred intensity
 pattern called the aerial image.</p>
-<p>This notebook computes that image with <a href="https://github.com/kumaraditya303/computational-lithography/blob/main/src/simulator.py"><code>src/simulator.py</code></a>,
+<p>This notebook computes that image with <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/src/simulator.py"><code>src/simulator.py</code></a>,
 one step at a time:</p>
 <ol>
 <li>Build the transmission cross-coefficient (TCC) matrix, with numpy's BLAS.</li>
@@ -7818,9 +7818,9 @@ one step at a time:</p>
 <div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.13<span class="w"> </span>--with<span class="w"> </span><span class="nv">numpy</span><span class="o">==</span><span class="m">2</span>.5.4<span class="w"> </span>--with<span class="w"> </span><span class="nv">scipy</span><span class="o">==</span><span class="m">1</span>.18.1<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--with<span class="w"> </span>matplotlib<span class="w"> </span>--with<span class="w"> </span>jupyterlab<span class="w"> </span>jupyter<span class="w"> </span>lab<span class="w"> </span>notebooks/lithography.ipynb
 </pre></div>
-<p><a href="https://github.com/kumaraditya303/computational-lithography/blob/main/uv.toml"><code>uv.toml</code></a> makes uv take numpy and scipy from the experimental
+<p><a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/uv.toml"><code>uv.toml</code></a> makes uv take numpy and scipy from the experimental
 wheel variant index. Add <code>--no-config</code> for the ordinary PyPI wheels. The
-benchmark of the two is in the <a href="https://github.com/kumaraditya303/computational-lithography/blob/main/README.md">README</a>.</p>
+benchmark of the two is in the <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/README.md">README</a>.</p>
 </div>
 </div>
 </div>
