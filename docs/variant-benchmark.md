@@ -107,8 +107,8 @@ instead of 190.
 The index has no x86-64-v3 build, so the wheels were built here, from patched
 copies of the WheelNext forks (numpy `2.5.4-variants` at `4a086c132`, scipy
 `wheel-variants` at `a59cf7645`) in an Ubuntu 22.04 container for CPython 3.13.
-The wheels are not published, and the patches and build scripts are not in
-this repository:
+The wheels are not published. How they were built is described
+[below](#how-the-wheels-were-built):
 
 | | PyPI wheels | `x8664v3_openblas64` wheels |
 |---|---|---|
@@ -181,14 +181,64 @@ Limits of this measurement:
 - The repository tests and `--self-test` pass on the new wheels. scipy's ILP64
   build is marked experimental upstream.
 
-Two changes to the forks were needed beyond the shared library. numpy's
-x86-64-v3 baseline was named `AVX2`, which numpy 2.5 rejects (it is `X86_V3`
-now). And numpy's variant metadata named the provider entry points, which makes
-uv reject every variant that needs the CPU level (finding 5 below).
+### How the wheels were built
+
+- **Sources.** The WheelNext forks of numpy (branch `2.5.4-variants` at
+  `4a086c132`) and scipy (branch `wheel-variants` at `a59cf7645`), with the two
+  patches below. The versions were set to `2.5.4.post1` and `1.18.1.post1`.
+- **Environment.** An Ubuntu 22.04 container, CPython 3.13.
+- **BLAS.** Both packages are built against `scipy-openblas64` 0.3.34.106.0,
+  the 64-bit integer (ILP64) OpenBLAS which numpy also uses on PyPI. scipy is
+  built ILP64 too, instead of its usual 32-bit OpenBLAS.
+- **CPU level.** Both packages are compiled for x86-64-v3 (AVX2 and FMA). In
+  numpy the baseline is named `X86_V3`.
+- **No bundled OpenBLAS.** The wheels contain no copy of OpenBLAS. A
+  `_distributor_init_local.py` in each package imports `scipy_openblas64`,
+  which loads the library, and the extension modules have a run path to it.
+  So numpy and scipy load the same library file.
+- **Variant metadata.** The variant label is `x8664v3_openblas64`, with the
+  properties `x86_64 :: level :: v3` and
+  `blas_lapack :: provider :: openblas64`. The wheels declare
+  `scipy-openblas64; "blas_lapack::provider::openblas64" in variant_properties`
+  as a dependency, so it only applies to this variant.
+- **Index.** The wheels were served from a local directory used as a variant
+  index: one `index.html` and one `<name>-<version>-variants.json` per package,
+  named by an `[[index]]` with a relative `url` in a `uv.toml`.
+
+Two patches to the forks were needed:
+
+1. numpy's x86-64-v3 baseline was named `AVX2`, which numpy 2.5 rejects. It is
+   `X86_V3` now.
+2. numpy's `pyproject.toml` named the entry points of the `x86_64` and
+   `aarch64` providers (`plugin-api`), which made uv reject every numpy variant
+   which needs the CPU level (finding 5 below). Removing the two `plugin-api`
+   lines was enough.
+
+The build scripts are not in this repository yet.
+
+### Reproducing the result
+
+The result can't be reproduced from this repository yet, because it needs the
+`x8664v3_openblas64` wheels, which were built locally and are not published.
+The WheelNext index has `openblas` variants of numpy and scipy, but they bundle
+two OpenBLAS copies like PyPI's wheels, and the table above shows they are no
+faster.
 
 The wheels were installed from a local index with
 `uv pip install numpy==2.5.4.post1 scipy==1.18.1.post1 scipy-openblas64==0.3.34.106.0`
-and run with `src/lithography.py --benchmark`.
+and run with `src/lithography.py --benchmark`. Two workarounds were needed:
+
+- numpy's variant metadata had to be changed before uv accepted the v3 build
+  (finding 5 below).
+- `scipy-openblas64` has to be named in the install command, because uv does
+  not install a dependency which only applies to the selected variant
+  (finding 7 below, [astral-sh/uv#23931](https://github.com/astral-sh/uv/issues/23931)).
+
+No flag was needed to select the variant. The local index only had the
+`x8664v3_openblas64` builds, so they were the only candidates, and uv only had
+to check that the CPU supports x86-64-v3. With several BLAS variants of the
+same version on one index, uv picks by the priority order in the package's
+`variants.json`, and `--variants-target` can override it.
 
 ## 4. Feedback on uv
 

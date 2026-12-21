@@ -287,7 +287,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
       </tbody>
     </table>
   </div>
-  <p class="muted">The shared OpenBLAS wheels were built for this comparison from the WheelNext forks of numpy and scipy. They are not published.</p>
+  <p class="muted">The shared OpenBLAS wheels were built locally for this comparison from the WheelNext forks of numpy and scipy. They are not published yet, so the results below can't be reproduced yet. See <a href="#reproducing">Reproducing the result</a>.</p>
 </section>
 
 <section id="results">
@@ -322,6 +322,12 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p class="muted"><code>uv.toml</code> in the repository makes uv take numpy and scipy from the WheelNext variant index. It needs uv 0.13.16 or later.</p>
   <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 src/lithography.py --benchmark</pre></div>
   <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark  # PyPI wheels</pre></div>
+  <h3 id="reproducing">Reproducing the result</h3>
+  <p><b>The results on this page can't be reproduced with these commands yet.</b> They need the <code>x8664v3_openblas64</code> wheels of numpy and scipy, which were built locally and are not published. The commands above install the WheelNext index's <code>openblas</code> variants, which bundle two OpenBLAS copies like PyPI's wheels and are no faster.</p>
+  <p>Installing the locally built wheels with uv also needs two workarounds. numpy's variant metadata had to be changed before uv accepted the x86-64-v3 build, and <code>scipy-openblas64</code> has to be named in the install command, because uv does not install a dependency which only applies to the selected variant (<a href="https://github.com/astral-sh/uv/issues/23931">astral-sh/uv#23931</a>). </p>
+  <h3>How the wheels were built</h3>
+  <p>The wheels were built in an Ubuntu 22.04 container for CPython 3.13, from the WheelNext forks of numpy and scipy with two small patches. Both are compiled for x86-64-v3 and against <code>scipy-openblas64</code> 0.3.34, the 64-bit integer OpenBLAS which numpy already uses on PyPI. Neither wheel contains a copy of OpenBLAS: each one loads the library from the <code>scipy-openblas64</code> wheel, so the process has one. Their variant label is <code>x8664v3_openblas64</code>.</p>
+  <p>The <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/variant-benchmark.md#how-the-wheels-were-built">report</a> has the fork commits, the patches, the variant metadata and the install command.</p>
 </section>
 
 <footer>
