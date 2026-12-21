@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lithography with wheel variants</title>
+<meta name="claude:search" content="A walkthrough of how chips are printed with light, how a small Python lithography simulator built on numpy and scipy predicts the printed pattern, and how much faster it runs when numpy and scipy share one OpenBLAS through wheel variants. It has a light-path diagram, a mask and image viewer with a focus slider, a benchmark chart and copyable uv commands.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* One reading column, from the physics to the result. Amber is the light of a
+   lithography cleanroom and only marks controls and step numbers. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #141a22;
+  --muted: #5d6673;
+  --line: #e2e6eb;
+  --pypi: #b9bfc8;
+  --shared: #257de0;
+  --amber: #c98a00;
+  --code-bg: #0f1722;
+  --code-ink: #dbe4ee;
+  --display: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
+    --pypi: #59636f; --shared: #338ced; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
+  --pypi: #59636f; --shared: #338ced; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--display); }
+main { max-width: 900px; margin: 0 auto; padding: 48px 20px 72px; display: grid; gap: 80px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; letter-spacing: -0.02em; }
+h1 { font-size: clamp(2.3rem, 5.5vw, 3.5rem); line-height: 1.05; font-weight: 800; }
+h2 { font-size: 1.75rem; font-weight: 700; }
+h3 { font-size: 1.1rem; font-weight: 700; }
+p { margin: 0; max-width: 64ch; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+code { font-family: var(--mono); font-size: 0.88em; }
+section { display: grid; gap: 20px; }
+a { color: var(--shared); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* Hero */
+.hero { gap: 24px; }
+.hero .lead { font-size: 1.2rem; color: var(--muted); }
+.stats { display: flex; gap: 40px; flex-wrap: wrap; margin-top: 8px; }
+.stat b { display: block; font-size: 3rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.stat b.accent { color: var(--shared); }
+.stat span { font-size: 0.9rem; color: var(--muted); }
+.toc { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 0.9rem; }
+.toc a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); }
+
+/* Light path diagram */
+.diagram svg { width: 100%; height: auto; display: block; }
+.diagram text { font: 13px var(--display); fill: var(--muted); }
+.diagram .label { fill: var(--ink); font-weight: 600; }
+
+/* Mask and image viewer */
+.viewer { display: grid; gap: 14px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.pair figure { margin: 0; display: grid; gap: 6px; }
+.pair figcaption { font-size: 0.85rem; color: var(--muted); }
+.pair canvas { width: 100%; aspect-ratio: 1; border-radius: 8px; display: block; background: #050b14; }
+.masks { display: flex; gap: 6px; flex-wrap: wrap; }
+.masks button { font: 500 0.85rem var(--display); border: 1px solid var(--line); background: transparent; color: var(--ink);
+  border-radius: 999px; padding: 4px 12px; cursor: pointer; }
+.masks button[aria-pressed="true"] { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.readout { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); gap: 12px; }
+input[type="range"] { width: 100%; accent-color: var(--amber); }
+
+/* Steps */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.step { display: grid; gap: 8px; align-content: start; }
+.step .n { font: 600 0.8rem var(--mono); color: var(--amber); }
+.step .lib { font: 0.8rem var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
+.callout { border-left: 3px solid var(--amber); padding: 4px 0 4px 16px; }
+
+/* Libraries */
+.pools { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pool { display: grid; gap: 12px; align-content: start; }
+.stack { display: grid; gap: 6px; }
+.stack div { display: flex; gap: 6px; }
+.stack span { font: 0.8rem var(--mono); padding: 5px 9px; border-radius: 6px; border: 1px solid var(--line); }
+.stack span.blas { border: 0; }
+
+
+/* Results */
+.bars { display: grid; gap: 28px; }
+.case { display: grid; grid-template-columns: 1fr 80px; gap: 4px 16px; align-items: center; }
+.case-name { grid-column: 1 / -1; font-weight: 600; }
+.case-desc { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+.track { display: grid; gap: 5px; }
+.bar { height: 18px; border-radius: 0 4px 4px 0; display: flex; align-items: center; }
+.bar span { font-size: 0.8rem; margin-left: calc(100% + 8px); white-space: nowrap; color: var(--muted); }
+.bar.shared span { color: var(--ink); }
+.speedup { font-size: 1.9rem; font-weight: 800; text-align: right; letter-spacing: -0.02em; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+.legend { display: flex; gap: 20px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
+details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+table { border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+th, td { padding: 6px 14px 6px 0; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+
+/* Links */
+.links { display: flex; gap: 10px; flex-wrap: wrap; }
+.link-button { font: 600 0.95rem var(--display); background: var(--amber); color: #141a22; border-radius: 8px; padding: 9px 18px; text-decoration: none; }
+.link-button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.link-button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+/* Commands */
+.cmd { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 84px 14px 16px; overflow-x: auto; }
+.cmd pre { margin: 0; font: 0.85rem/1.6 var(--mono); }
+.cmd button { position: absolute; top: 8px; right: 8px; font: 500 0.75rem var(--display); background: #233042; color: var(--code-ink);
+  border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 24px; }
+
+@media (max-width: 720px) {
+  .pools, .steps { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<section class="hero">
+  <h1>Simulating how a chip is printed, and making it faster with wheel variants</h1>
+  <p class="lead">This is a small lithography simulator written with numpy and scipy. Most of its time goes to linear algebra, so how fast it runs depends on how numpy and scipy were built. With builds that share one OpenBLAS, a focus sweep runs 1.8× faster. The code and the package versions are the same.</p>
+  <div class="stats">
+    <div class="stat"><b class="accent" id="hero-speedup">1.8×</b><span>focus sweep, 16 focus values</span></div>
+    <div class="stat"><b id="hero-eig">9×</b><span>eigensolves in that sweep</span></div>
+  </div>
+  <nav class="toc" aria-label="Sections">
+    <a href="#printing">Lithography</a>
+    <a href="#focus-section">Focus</a>
+    <a href="#simulation">The simulation</a>
+    <a href="#libraries">numpy, scipy and OpenBLAS</a>
+    <a href="#variants">Wheel variants</a>
+    <a href="#results">Results</a>
+    <a href="#notebook">Notebook</a>
+  </nav>
+</section>
+
+<section id="printing">
+  <h2>Lithography</h2>
+  <p>Chips are printed by shining light through a photomask and a lens onto a wafer. The mask is a glass plate with the circuit drawn on it in chrome. The lens shrinks the pattern and projects it onto the wafer, which is coated with a layer that reacts to light.</p>
+  <div class="card diagram">
+    <svg viewBox="0 0 820 170" role="img" aria-label="Light passes from the source through the mask and the lens onto the wafer">
+      <defs>
+        <linearGradient id="beam" x1="0" x2="1"><stop offset="0" stop-color="#7c5cff" stop-opacity="0.55"/><stop offset="1" stop-color="#7c5cff" stop-opacity="0.18"/></linearGradient>
+      </defs>
+      <polygon points="80,55 250,40 250,130 80,115" fill="url(#beam)"/>
+      <polygon points="270,40 470,30 470,140 270,130" fill="url(#beam)" opacity="0.8"/>
+      <polygon points="500,30 690,72 690,98 500,140" fill="url(#beam)" opacity="0.8"/>
+      <circle cx="60" cy="85" r="22" fill="#7c5cff" opacity="0.9"/>
+      <rect x="250" y="30" width="20" height="110" rx="2" fill="var(--surface)" stroke="var(--muted)"/>
+      <rect x="254" y="44" width="12" height="14" fill="var(--ink)"/><rect x="254" y="72" width="12" height="14" fill="var(--ink)"/><rect x="254" y="100" width="12" height="14" fill="var(--ink)"/>
+      <ellipse cx="485" cy="85" rx="14" ry="62" fill="none" stroke="var(--muted)" stroke-width="2"/>
+      <rect x="690" y="40" width="16" height="90" rx="2" fill="var(--muted)" opacity="0.5"/>
+      <text class="label" x="60" y="140" text-anchor="middle">Light</text><text x="60" y="158" text-anchor="middle">193 nm</text>
+      <text class="label" x="260" y="160" text-anchor="middle">Mask</text>
+      <text class="label" x="485" y="166" text-anchor="middle">Lens</text>
+      <text class="label" x="698" y="150" text-anchor="middle">Wafer</text>
+      <text x="698" y="166" text-anchor="middle">aerial image</text>
+    </svg>
+  </div>
+  <p>The features are smaller than the wavelength of the light. Here the light is 193 nm and the lines on the mask are 64 nm wide. The lens can't pass detail that fine, so the wafer doesn't get a sharp copy of the mask. It gets a blurred intensity pattern, called the aerial image.</p>
+  <p>Predicting the aerial image before a mask is made is called computational lithography. That is what the simulator does.</p>
+</section>
+
+<section id="focus-section">
+  <h2>Focus</h2>
+  <p>A mask is only useful if it prints well when the wafer is a little out of focus, because the wafer is never perfectly flat. The slider shows the simulated image from best focus to 150 nm out of focus. Contrast is the difference between the brightest and darkest parts of the image, relative to their sum. Lower contrast means a worse print.</p>
+  <div class="card viewer">
+    <div class="masks" id="masks" role="group" aria-label="Mask"></div>
+    <div class="pair">
+      <figure><canvas id="mask" width="256" height="256" aria-label="Mask"></canvas><figcaption>Mask. White is clear, black is chrome.</figcaption></figure>
+      <figure><canvas id="aerial" width="256" height="256" aria-label="Simulated aerial image"></canvas><figcaption>Aerial image. Brighter is more light.</figcaption></figure>
+    </div>
+    <label for="focus" class="readout"><span>Out of focus by <b class="mono" id="focus-value">0 nm</b></span><span>Contrast <b class="mono" id="contrast-value">0.00</b></span></label>
+    <input id="focus" type="range" min="0" max="15" step="1" value="0">
+    <p class="muted small">Each image is 512 × 512 nm. The 16 positions were computed in advance with the simulator.</p>
+  </div>
+  <p>Simulating the same mask at many focus values is a focus sweep. It is the main case benchmarked below.</p>
+</section>
+
+<section id="simulation">
+  <h2>The simulation</h2>
+  <p>The light doesn't arrive from one direction. It comes from four patches around the edge of the lens, and every point of them lights the mask from a different angle. Simulating each angle on its own would be slow, so the simulator uses the Hopkins method, which combines the light source and the lens into one matrix. It has three steps:</p>
+  <div class="steps">
+    <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">A matrix which says how the light source and the lens affect every pair of spatial frequencies in the mask. Building it is matrix multiplication.</span><span class="lib">numpy, BLAS</span></div>
+    <div class="card step"><span class="n">2</span><h3>Coherent modes</h3><span class="muted">The 24 leading eigenvectors of the TCC. Each one is a filter which can be applied with a single FFT.</span><span class="lib">scipy, LAPACK</span></div>
+    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">The mask is filtered with each of the 24 modes, and the intensities are added up.</span><span class="lib">scipy, FFT</span></div>
+  </div>
+  <p>Steps 1 and 2 depend on the light, the lens and the focus, but not on the mask. A new mask at a focus value which was already computed only needs step 3. A new focus value needs all three steps, so a focus sweep of 16 values does the linear algebra 16 times.</p>
+</section>
+
+<section id="libraries">
+  <h2>numpy, scipy and OpenBLAS</h2>
+  <p>numpy and scipy pass matrix operations to a BLAS library, and eigensolves to LAPACK, which is built on BLAS. The wheels on PyPI use OpenBLAS, which runs the work on a pool of threads, one per CPU core.</p>
+  <p>A wheel is a prebuilt package, which is what <code>pip install</code> and <code>uv</code> download. PyPI's numpy and scipy wheels each bundle their own copy of OpenBLAS, so a process which imports both has two copies and two thread pools.</p>
+  <div class="pools">
+    <div class="card pool"><h3>PyPI wheels</h3>
+      <div class="stack"><div><span>numpy</span><span class="blas" style="background:var(--pypi)">OpenBLAS 0.3.34</span></div>
+      <div><span>scipy</span><span class="blas" style="background:var(--pypi)">OpenBLAS 0.3.31</span></div></div>
+      <span class="muted small">2 thread pools, 190 threads in the process</span></div>
+    <div class="card pool"><h3>Shared OpenBLAS wheels</h3>
+      <div class="stack"><div><span>numpy</span><span>scipy</span></div>
+      <div><span class="blas" style="background:var(--shared);color:#fff">scipy-openblas64 0.3.34</span></div></div>
+      <span class="muted small">1 thread pool, 127 threads in the process</span></div>
+  </div>
+  <h3>Oversubscription</h3>
+  <p>Each pool starts one worker thread per CPU, so the two pools together have about twice as many threads as there are CPUs. This is called oversubscription. Step 1 runs on numpy's pool and step 2 on scipy's, one after the other, 16 times in a focus sweep.</p>
+  <p>With numpy and scipy built to load the same OpenBLAS from the <code>scipy-openblas64</code> wheel, there is one pool, and the process has 127 threads instead of 190. The eigensolves of the focus sweep take <b class="mono" id="eig-shared"></b> instead of <b class="mono" id="eig-pypi"></b>.</p>
+</section>
+
+<section id="variants">
+  <h2>Wheel variants</h2>
+  <p>A wheel's filename can say which Python, operating system and CPU architecture it is for, and nothing else. It can't say which BLAS it uses or that it needs AVX2, so PyPI has one build per platform, which has to run on every machine.</p>
+  <p><a href="https://peps.python.org/pep-0825/">Wheel variants</a> (PEP 825) add properties to a wheel, such as <code>blas_lapack :: provider :: openblas64</code> or <code>x86_64 :: level :: v3</code>. The installer checks what the machine supports and picks the best matching build. uv supports this as a preview feature.</p>
+  <h3>x86-64-v3 and AVX2</h3>
+  <p>The shared OpenBLAS wheels are also <code>x8664v3</code> builds. x86-64-v3 is a CPU level which includes AVX2 and FMA, vector instructions which most x86 CPUs from the last ten years have. PyPI's wheels also have to run on older CPUs, so numpy and scipy are compiled for a lower baseline without AVX2. numpy works around this for some of its functions by picking an AVX2 version at run time. Most of scipy's compiled code does not do that, so it runs without AVX2.</p>
+  <p>A v3 build lets the compiler use AVX2 everywhere, and with variants the installer only picks it on a CPU which has AVX2. On any other CPU it falls back to the ordinary build. Without variants there is no way to publish such a build on PyPI.</p>
+  <p>OpenBLAS already picks AVX2 kernels at run time in both builds, so this does not change steps 1 and 2. It does make the FFTs in step 3 faster: <code>scipy.fft</code> is C++ code compiled as part of scipy, and the v3 build uses AVX2 for it.</p>
+  <p class="muted">The shared OpenBLAS wheels were built for this comparison from the WheelNext forks of numpy and scipy. They are not published.</p>
+</section>
+
+<section id="results">
+  <h2>Results</h2>
+  <p>Total time of each benchmark case on a 32-core Linux host.</p>
+
+  <div class="legend">
+    <span><span class="swatch" style="background:var(--pypi)"></span>PyPI wheels</span>
+    <span><span class="swatch" style="background:var(--shared)"></span>Shared OpenBLAS wheels</span>
+  </div>
+  <div class="bars" id="bars"></div>
+  <p class="muted small" id="bench-note"></p>
+  <details>
+    <summary>Show as a table</summary>
+    <table id="bench-table"><thead><tr><th>Case</th><th>PyPI (ms)</th><th>Shared (ms)</th><th>Speedup</th></tr></thead><tbody></tbody></table>
+  </details>
+</section>
+
+<section id="notebook">
+  <h2>Notebook</h2>
+  <p>The notebook runs each step of the simulation with figures: the masks, the light source, the TCC, the coherent modes, the image as modes are added, a focus sweep, and the time each step takes.</p>
+  <div class="links">
+    <a class="link-button" href="notebook.html">Read the notebook</a>
+    <a class="link-button secondary" href="https://github.com/kumaraditya303/computational-lithography/blob/main/notebooks/lithography.ipynb">lithography.ipynb on GitHub</a>
+  </div>
+</section>
+
+<section>
+  <h2>Running it</h2>
+  <p class="muted"><code>uv.toml</code> in the repository makes uv take numpy and scipy from the WheelNext variant index. It needs uv 0.13.16 or later.</p>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 src/lithography.py --benchmark</pre></div>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark  # PyPI wheels</pre></div>
+</section>
+
+<footer>
+  <p id="host"></p>
+  <p>Each number is the median of two runs on a host which other users were also using, so differences under about 10% are noise.</p>
+  <p>The optical model is adapted from Terminal-Bench-Science (Apache 2.0). It has no resist or etch step and is not calibrated to a real process.</p>
+</footer>
+
+</main>
+<script src="data.js"></script>
+<script>
+"use strict";
+const STOPS = ["#050b14", "#0e3d7e", "#257de0", "#9dc8f7", "#ffffff"].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+const LUT = Array.from({length: 256}, (_, v) => {
+  const t = v / 255 * (STOPS.length - 1), i = Math.min(Math.floor(t), STOPS.length - 2), f = t - i;
+  return STOPS[i].map((c, k) => Math.round(c + (STOPS[i + 1][k] - c) * f));
+});
+const decoded = new Map();
+function pixels(b64) {
+  if (!decoded.has(b64)) decoded.set(b64, Uint8Array.from(atob(b64), c => c.charCodeAt(0)));
+  return decoded.get(b64);
+}
+function draw(canvas, b64, gray) {
+  const side = DEMO.side, small = document.createElement("canvas");
+  small.width = small.height = side;
+  const sctx = small.getContext("2d"), img = sctx.createImageData(side, side), data = pixels(b64);
+  for (let i = 0; i < data.length; i++) {
+    const [r, g, b] = gray ? [data[i], data[i], data[i]] : LUT[data[i]];
+    img.data.set([r, g, b, 255], 4 * i);
+  }
+  sctx.putImageData(img, 0, 0);
+  const ctx = canvas.getContext("2d");
+  ctx.imageSmoothingEnabled = !gray;
+  ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
+}
+const ms = value => `${Math.round(value).toLocaleString("en")} ms`;
+
+// Mask and image viewer
+let maskName = "contacts";
+const slider = document.getElementById("focus");
+function renderViewer() {
+  const mask = DEMO.masks[maskName], step = Number(slider.value);
+  draw(document.getElementById("mask"), mask.mask, true);
+  draw(document.getElementById("aerial"), mask.frames[step]);
+  document.getElementById("focus-value").textContent = `${DEMO.focus_nm[step]} nm`;
+  document.getElementById("contrast-value").textContent = mask.contrast[step].toFixed(2);
+}
+const MASK_NAMES = {"line-space": "lines", "isolated-line": "single line", "contacts": "contact holes", "checkerboard": "checkerboard"};
+const maskGroup = document.getElementById("masks");
+for (const name of Object.keys(DEMO.masks)) {
+  const button = document.createElement("button");
+  button.type = "button"; button.textContent = MASK_NAMES[name] ?? name;
+  button.setAttribute("aria-pressed", String(name === maskName));
+  button.addEventListener("click", () => {
+    maskName = name;
+    for (const other of maskGroup.children) other.setAttribute("aria-pressed", String(other === button));
+    renderViewer();
+  });
+  maskGroup.append(button);
+}
+slider.addEventListener("input", renderViewer);
+
+// Benchmark results, PyPI against the shared OpenBLAS variant
+const bench = DEMO.benchmark;
+const cases = bench.cases;
+const sweep = cases[0];
+const CASES = {
+  "Focus sweep, 16 × 512 px, cold": ["Focus sweep", "One mask at 16 focus values, 512 × 512 nm. All three steps run for every focus value."],
+  "One image, 1024 px, cold": ["One image at a new focus value", "1024 × 1024 nm, all three steps."],
+  "One image, 1024 px, warm": ["One image of a new mask", "1024 × 1024 nm at a focus value already computed, so only step 3 runs and no BLAS is used. The FFTs are faster because the x86-64-v3 build uses AVX2."],
+};
+const maxTotal = Math.max(...cases.map(c => c.total.pypi));
+const bars = document.getElementById("bars"), tbody = document.querySelector("#bench-table tbody");
+for (const c of cases) {
+  const speedup = c.total.pypi / c.total.shared;
+  const [title, description] = CASES[c.name] ?? [c.name, ""];
+  const row = document.createElement("div"); row.className = "case";
+  const name = document.createElement("div"); name.className = "case-name"; name.textContent = title;
+  const desc = document.createElement("div"); desc.className = "case-desc"; desc.textContent = description;
+  const track = document.createElement("div"); track.className = "track";
+  for (const key of ["pypi", "shared"]) {
+    const bar = document.createElement("div"); bar.className = `bar ${key}`;
+    bar.style.width = `${78 * c.total[key] / maxTotal}%`;
+    bar.style.background = `var(--${key})`;
+    const label = document.createElement("span"); label.className = "mono"; label.textContent = ms(c.total[key]);
+    bar.append(label); track.append(bar);
+  }
+  const fast = document.createElement("div"); fast.className = "speedup"; fast.textContent = `${speedup.toFixed(1)}×`;
+  row.append(name, desc, track, fast); bars.append(row);
+  const tr = document.createElement("tr");
+  for (const text of [title, c.total.pypi.toLocaleString("en"), c.total.shared.toLocaleString("en"), `${speedup.toFixed(1)}×`]) {
+    const td = document.createElement("td"); td.textContent = text; tr.append(td);
+  }
+  tbody.append(tr);
+}
+const eig = sweep.steps.eigensolve;
+document.getElementById("hero-speedup").textContent = `${(sweep.total.pypi / sweep.total.shared).toFixed(1)}×`;
+document.getElementById("hero-eig").textContent = `${Math.round(eig.pypi / eig.shared)}×`;
+document.getElementById("eig-pypi").textContent = ms(eig.pypi);
+document.getElementById("eig-shared").textContent = ms(eig.shared);
+document.getElementById("bench-note").textContent = `Total time, median of ${bench.repeat} runs. ${bench.host}, ${bench.python}, ${bench.date}.`;
+document.getElementById("host").textContent = `Measured with src/lithography.py --benchmark on ${bench.host}.`;
+
+
+// Copy buttons
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(button.nextElementSibling.textContent); button.textContent = "Copied"; }
+    catch { button.textContent = "Select and copy"; }
+    setTimeout(() => { button.textContent = "Copy"; }, 1500);
+  });
+}
+
+renderViewer();
+</script>
+</body>
+</html>

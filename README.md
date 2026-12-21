@@ -145,6 +145,22 @@ it with `SAVE_FIGURES=1` set writes them to `docs/images` again. The benchmark
 chart is drawn from `docs/data/benchmark.json` by
 `uv run --python 3.13 docs/make_benchmark_chart.py`.
 
+## Demo page
+
+[`site/`](site) is a static page which explains the workflow and the result
+for readers new to lithography: a focus slider over precomputed aerial images,
+the three steps, why one shared OpenBLAS and an x86-64-v3 build help, and the
+benchmark. `site/make_data.py` writes its data
+from the simulator and `docs/data/benchmark.json`:
+
+It links to `site/notebook.html`, the notebook rendered with its output.
+
+```sh
+uv run --python 3.13 site/make_data.py
+uv run --python 3.13 site/make_notebook.py
+python -m http.server -d site
+```
+
 ## Output
 
 Files are only written with `--output-dir`, which must be new or empty:
