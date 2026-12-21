@@ -104,6 +104,17 @@ oversubscription. The TCC runs on numpy's pool and the eigensolve on scipy's.
 With one shared OpenBLAS there is one pool, and the process has 127 threads
 instead of 190.
 
+The thread counts break down as follows. An OpenBLAS pool on the 64-thread
+host has 63 workers, and the thread which makes the call is the 64th. scipy.fft
+has its own pool of 63 threads, which it starts on its first FFT even with
+`workers=1`. On a 10-CPU Mac, the first `scipy.fft.fft2` call with `workers=1`
+started 9 threads.
+
+| | Main thread | numpy's OpenBLAS | scipy's OpenBLAS | scipy.fft | Total |
+|---|---:|---:|---:|---:|---:|
+| PyPI wheels | 1 | 63 | 63 | 63 | 190 |
+| Shared OpenBLAS | 1 | 63, shared with scipy | | 63 | 127 |
+
 The index has no x86-64-v3 build, so the wheels were built here, from patched
 copies of the WheelNext forks (numpy `2.5.4-variants` at `4a086c132`, scipy
 `wheel-variants` at `a59cf7645`) in an Ubuntu 22.04 container for CPython 3.13.

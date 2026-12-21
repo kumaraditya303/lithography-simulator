@@ -105,6 +105,7 @@ input[type="range"] { width: 100%; accent-color: var(--amber); }
 .threads { display: grid; grid-template-columns: repeat(32, 1fr); gap: 2px; }
 .threads i { aspect-ratio: 1; border-radius: 2px; background: var(--pypi); }
 .threads.shared i { background: var(--shared); }
+.threads.fft i { background: transparent; box-shadow: inset 0 0 0 1px var(--pypi); }
 .pool .total { font-size: 0.85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
 .pool .total b { color: var(--ink); font-size: 1.4rem; font-weight: 800; margin-right: 6px; }
 
@@ -122,6 +123,7 @@ input[type="range"] { width: 100%; accent-color: var(--amber); }
 .compare th:first-child, .compare td:first-child { width: 40%; color: var(--muted); }
 .compare th, .compare td { padding: 10px 14px 10px 0; text-align: left; }
 .compare td.yes { font-weight: 600; }
+.threads-table td:not(:first-child) { font-variant-numeric: tabular-nums; vertical-align: middle; }
 
 
 /* Results */
@@ -249,16 +251,31 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p>A wheel is a prebuilt package, which is what <code>pip install</code> and <code>uv</code> download. PyPI's numpy and scipy wheels each bundle their own copy of OpenBLAS, so a process which imports both has two copies and two thread pools.</p>
   <div class="pools">
     <div class="card pool"><h3>PyPI wheels</h3>
-      <div class="pool-row"><span class="who">numpy → its own OpenBLAS 0.3.34</span><div class="threads" data-threads="64"></div></div>
-      <div class="pool-row"><span class="who">scipy → its own OpenBLAS 0.3.31</span><div class="threads" data-threads="64"></div></div>
-      <span class="total"><b>190</b>threads in the process, 2 pools</span></div>
+      <div class="pool-row"><span class="who">numpy → its own OpenBLAS 0.3.34</span><div class="threads" data-threads="63"></div></div>
+      <div class="pool-row"><span class="who">scipy → its own OpenBLAS 0.3.31</span><div class="threads" data-threads="63"></div></div>
+      <div class="pool-row"><span class="who">scipy.fft → its own thread pool</span><div class="threads fft" data-threads="63"></div></div>
+      <span class="total"><b>190</b>threads: 1 main + 63 + 63 + 63</span></div>
     <div class="card pool"><h3>Shared OpenBLAS wheels</h3>
-      <div class="pool-row"><span class="who">numpy and scipy → scipy-openblas64 0.3.34</span><div class="threads shared" data-threads="64"></div></div>
-      <span class="total"><b>127</b>threads in the process, 1 pool</span></div>
+      <div class="pool-row"><span class="who">numpy and scipy → scipy-openblas64 0.3.34</span><div class="threads shared" data-threads="63"></div></div>
+      <div class="pool-row"><span class="who">scipy.fft → its own thread pool</span><div class="threads fft" data-threads="63"></div></div>
+      <span class="total"><b>127</b>threads: 1 main + 63 + 63</span></div>
   </div>
-  <p class="muted small">Each square is one thread of a pool, one per CPU on the 64-thread benchmark host.</p>
+  <p class="muted small">Each square is one worker thread on the 64-thread benchmark host.</p>
   <h3>Oversubscription</h3>
-  <p>Each pool starts one worker thread per CPU, so the two pools together have about twice as many threads as there are CPUs. This is called oversubscription. Step 1 runs on numpy's pool and step 2 on scipy's, one after the other, 16 times in a focus sweep.</p>
+  <p>Each OpenBLAS pool has a worker thread for every CPU but one, because the thread which makes the call does a share of the work too. On the 64-thread host that is 63 workers per pool, so the two pools together have about twice as many threads as there are CPUs. This is called oversubscription. Step 1 runs on numpy's pool and step 2 on scipy's, one after the other, 16 times in a focus sweep.</p>
+  <p>scipy.fft has a third pool of 63 threads, the same in both builds. It starts on the first FFT, even with <code>workers=1</code>, which is what the benchmark uses. The threads in the process add up like this:</p>
+  <div class="card">
+    <table class="compare threads-table">
+      <thead><tr><th></th><th>PyPI wheels</th><th>Shared OpenBLAS variant</th></tr></thead>
+      <tbody>
+        <tr><td>Main thread</td><td>1</td><td>1</td></tr>
+        <tr><td>numpy's OpenBLAS pool</td><td>63</td><td rowspan="2">63, shared</td></tr>
+        <tr><td>scipy's OpenBLAS pool</td><td>63</td></tr>
+        <tr><td>scipy.fft pool</td><td>63</td><td>63</td></tr>
+        <tr><td><b>Total</b></td><td><b>190</b></td><td><b>127</b></td></tr>
+      </tbody>
+    </table>
+  </div>
   <p>With numpy and scipy built to load the same OpenBLAS from the <code>scipy-openblas64</code> wheel, there is one pool, and the process has 127 threads instead of 190. The eigensolves of the focus sweep take <b class="mono" id="eig-shared"></b> instead of <b class="mono" id="eig-pypi"></b>.</p>
 </section>
 
