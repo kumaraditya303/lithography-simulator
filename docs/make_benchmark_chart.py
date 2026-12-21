@@ -16,7 +16,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 DOCS = Path(__file__).resolve().parent
-INK, MUTED, LIGHT_GRAY, BLUE = "#191919", "#666666", "#cdcdcd", "#257de0"
+INK, MUTED, LIGHT_GRAY, BLUE, VIOLET = "#191919", "#666666", "#cdcdcd", "#257de0", "#6c4ee0"
 
 plt.rcParams.update({
     "figure.dpi": 110, "figure.facecolor": "white", "savefig.bbox": "tight", "savefig.dpi": 200,
@@ -26,34 +26,32 @@ plt.rcParams.update({
 
 
 def main() -> None:
+    """PyPI, the shared OpenBLAS and the shared MKL wheels, from the run which has all three."""
     recorded = json.loads((DOCS / "data" / "benchmark.json").read_text())
-    cases = recorded["cases"]
+    cases = recorded["mkl_session"]["cases"]
+    sets = [("pypi", "PyPI wheels", LIGHT_GRAY), ("shared", "Shared OpenBLAS", BLUE),
+            ("mkl", "Shared MKL", VIOLET)]
+    right = max(c["total"]["pypi"] for c in cases) * 1.38
 
-    fig, ax = plt.subplots(figsize=(9, 4))
-    gap = 1.35  # vertical distance between cases
+    fig, ax = plt.subplots(figsize=(9, 4.6))
+    gap, height, step = 1.55, 0.26, 0.31  # between cases, bar height, between bars
     for row, case in enumerate(cases):
         y = gap * row
-        pypi, shared = case["total"]["pypi"], case["total"]["shared"]
-        ax.barh(y, pypi, height=0.3, color=LIGHT_GRAY, label="PyPI wheels" if row == 0 else None)
-        ax.barh(y + 0.36, shared, height=0.3, color=BLUE,
-                label="numpy and scipy sharing one OpenBLAS" if row == 0 else None)
-        ax.annotate(f"{pypi:,} ms", (pypi, y), xytext=(6, 0), textcoords="offset points",
-                    va="center", fontsize=9, color=MUTED)
-        ax.annotate(f"{shared:,} ms", (shared, y + 0.36), xytext=(6, 0), textcoords="offset points",
-                    va="center", fontsize=9)
-        ax.annotate(f"{pypi / shared:.1f}×", (4600, y + 0.18), ha="right", va="center",
-                    fontsize=18, fontweight="bold")
-        ax.annotate(case["name"], (0, y - 0.3), va="bottom", fontsize=10)
-    sweep = cases[0]
-    eigensolve = sweep["steps"]["eigensolve"]
-    ax.annotate(f"eigensolves alone: {eigensolve['pypi']:,} → {eigensolve['shared']} ms",
-                (sweep["total"]["shared"], 0.36), xytext=(62, 0), textcoords="offset points",
-                va="center", fontsize=9, color=MUTED, fontfamily="DejaVu Sans")
-    ax.annotate("faster", (4600, -0.45), ha="right", va="bottom", fontsize=9, color=MUTED)
-    ax.set(xlim=(0, 4650), ylim=(gap * (len(cases) - 1) + 0.6, -0.75), xticks=[], yticks=[])
+        pypi = case["total"]["pypi"]
+        for i, (key, label, colour) in enumerate(sets):
+            value = case["total"][key]
+            ax.barh(y + i * step, value, height=height, color=colour, label=label if row == 0 else None)
+            ax.annotate(f"{value:,} ms", (value, y + i * step), xytext=(6, 0), textcoords="offset points",
+                        va="center", fontsize=9, color=MUTED if key == "pypi" else INK)
+            if key != "pypi":
+                ax.annotate(f"{pypi / value:.1f}×", (right - 50, y + i * step), ha="right", va="center",
+                            fontsize=15, fontweight="bold", color=colour)
+        ax.annotate(case["name"], (0, y - 0.28), va="bottom", fontsize=10)
+    ax.annotate("against PyPI", (right - 50, -0.5), ha="right", va="bottom", fontsize=9, color=MUTED)
+    ax.set(xlim=(0, right), ylim=(gap * (len(cases) - 1) + 2 * step + 0.4, -0.8), xticks=[], yticks=[])
     for spine in ax.spines.values():
         spine.set_visible(False)
-    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncols=2, handlelength=1,
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.0), ncols=3, handlelength=1,
               handleheight=0.9, borderaxespad=0)
     target = DOCS / "images" / "benchmark.png"
     fig.savefig(target)

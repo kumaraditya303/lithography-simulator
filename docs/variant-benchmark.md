@@ -90,8 +90,9 @@ supports and picks the best match. For this workload it means:
 
 What is measured so far is narrower than that list. The index's `accelerate`
 and `openblas` variants use the same BLAS as PyPI's wheels and are no faster.
-A variant built here which shares one OpenBLAS between numpy and scipy is
-faster. Both are in the table below.
+Two variants built here, one in which numpy and scipy share one OpenBLAS and
+one in which they share one MKL, are faster. All of them are in the tables
+below.
 
 ## 3. Benchmark: one shared OpenBLAS
 
@@ -155,10 +156,6 @@ comparison:
 | One image, 1024 px, cold | 876 | 877 | 627 | 1.4× |
 | One image, 1024 px, warm | 447 | 467 | 383 | 1.2× |
 
-![Total time of three benchmark cases with PyPI wheels and with the shared OpenBLAS variant](images/benchmark.png)
-
-The chart only compares PyPI's wheels with the shared OpenBLAS wheels.
-
 Time per step in the two cold cases, in milliseconds:
 
 | Case | Step | PyPI | Index `openblas` variant | Shared OpenBLAS variant |
@@ -191,6 +188,34 @@ Limits of this measurement:
   same time, so the result is not only the thread pool.
 - The repository tests and `--self-test` pass on the new wheels. scipy's ILP64
   build is marked experimental upstream.
+
+### One shared MKL
+
+The `x8664v3_mkl` wheels are built by the same steps against MKL 2026.3.0.
+numpy and scipy both link `libmkl_rt` from the `mkl` wheel, so there is one
+BLAS thread pool. The process has 95 threads, against 127 with the shared
+OpenBLAS and 190 with PyPI's wheels.
+
+These times are from a later run on the same host, with PyPI and the shared
+OpenBLAS wheels run again, so they should not be compared with the tables
+above. Each is the mean of two processes with `--repeat 2`, in milliseconds:
+
+![Total time of three benchmark cases with PyPI wheels, the shared OpenBLAS variant and the shared MKL variant](images/benchmark.png)
+
+| Case | PyPI | Shared OpenBLAS variant | Shared MKL variant | MKL against PyPI |
+|---|---:|---:|---:|---:|
+| Focus sweep, 16 × 512 px, cold | 3321 | 1841 | 1790 | 1.9× |
+| One image, 1024 px, cold | 878 | 684 | 595 | 1.5× |
+| One image, 1024 px, warm | 481 | 403 | 385 | 1.2× |
+
+| Case | Step | PyPI | Shared OpenBLAS variant | Shared MKL variant |
+|---|---|---:|---:|---:|
+| Focus sweep, 16 × 512 px | TCC | 263 | 237 | 249 |
+| | Eigensolve | 1237 | 115 | 97 |
+| | FFT | 953 | 676 | 562 |
+| One image, 1024 px, cold | TCC | 147 | 129 | 98 |
+| | Eigensolve | 220 | 119 | 79 |
+| | FFT | 269 | 182 | 174 |
 
 ### How the wheels were built
 
@@ -294,5 +319,5 @@ It would help if uv:
   (6);
 - said which variant property was unsupported when it rejects a wheel (8);
 - evaluated variant markers against the selected wheel (7). The shared
-  OpenBLAS wheels built here need this: until then `scipy-openblas64` has to
-  be installed by name.
+  OpenBLAS and MKL wheels built here need this: until then `scipy-openblas64`
+  or `mkl` has to be installed by name.

@@ -19,6 +19,7 @@
   --line: #e2e6eb;
   --pypi: #b9bfc8;
   --shared: #257de0;
+  --mkl: #6c4ee0;
   --amber: #c98a00;
   --code-bg: #0f1722;
   --code-ink: #dbe4ee;
@@ -29,13 +30,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
-    --pypi: #59636f; --shared: #338ced; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+    --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
-  --pypi: #59636f; --shared: #338ced; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+  --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
   color-scheme: dark;
 }
 
@@ -134,8 +135,9 @@ input[type="range"] { width: 100%; accent-color: var(--amber); }
 .track { display: grid; gap: 5px; }
 .bar { height: 18px; border-radius: 0 4px 4px 0; display: flex; align-items: center; }
 .bar span { font-size: 0.8rem; margin-left: calc(100% + 8px); white-space: nowrap; color: var(--muted); }
-.bar.shared span { color: var(--ink); }
-.speedup { font-size: 1.9rem; font-weight: 800; text-align: right; letter-spacing: -0.02em; }
+.bar.shared span, .bar.mkl span { color: var(--ink); }
+.speedup { display: grid; gap: 5px; font-size: 1.35rem; font-weight: 800; text-align: right; letter-spacing: -0.02em; line-height: 18px; }
+.speedup span { height: 18px; }
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
 .legend { display: flex; gap: 20px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
 details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
@@ -309,19 +311,21 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 
 <section id="results">
   <h2>Results</h2>
-  <p>Total time of each benchmark case on a 32-core Linux host.</p>
+  <p>Total time of each benchmark case on a 32-core Linux host, with PyPI's wheels and with the two variants built here.</p>
+  <p>The <code>x8664v3_mkl</code> wheels are built the same way as the shared OpenBLAS wheels, against MKL 2026.3.0. numpy and scipy both load <code>libmkl_rt</code> from the <code>mkl</code> wheel, so there is one BLAS thread pool and the process has 95 threads.</p>
 
   <div class="card" style="display:grid;gap:22px">
   <div class="legend">
     <span><span class="swatch" style="background:var(--pypi)"></span>PyPI wheels</span>
     <span><span class="swatch" style="background:var(--shared)"></span>Shared OpenBLAS wheels</span>
+    <span><span class="swatch" style="background:var(--mkl)"></span>Shared MKL wheels</span>
   </div>
-  <div class="bars" id="bars"></div>
+  <div class="bars" id="bench-bars"></div>
   </div>
   <p class="muted small" id="bench-note"></p>
   <details>
     <summary>Show as a table</summary>
-    <table id="bench-table"><thead><tr><th>Case</th><th>PyPI (ms)</th><th>Shared (ms)</th><th>Speedup</th></tr></thead><tbody></tbody></table>
+    <table id="bench-table"><thead><tr><th>Case</th><th>PyPI (ms)</th><th>OpenBLAS (ms)</th><th>MKL (ms)</th></tr></thead><tbody></tbody></table>
   </details>
 </section>
 
@@ -349,7 +353,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 
 <footer>
   <p id="host"></p>
-  <p>Each number is the median of two runs on a host which other users were also using, so differences under about 10% are noise.</p>
+  <p>Each number in the chart is the mean of two processes on a host which other users were also using, so differences under about 10% are noise.</p>
   <p>The optical model is adapted from Terminal-Bench-Science (Apache 2.0). It has no resist or etch step and is not calibrated to a real process.</p>
 </footer>
 
@@ -407,7 +411,7 @@ for (const name of Object.keys(DEMO.masks)) {
 }
 slider.addEventListener("input", renderViewer);
 
-// Benchmark results, PyPI against the shared OpenBLAS variant
+// Benchmark results
 const bench = DEMO.benchmark;
 const cases = bench.cases;
 const sweep = cases[0];
@@ -416,26 +420,32 @@ const CASES = {
   "One image, 1024 px, cold": ["One image at a new focus value", "1024 × 1024 nm, all three steps."],
   "One image, 1024 px, warm": ["One image of a new mask", "1024 × 1024 nm at a focus value already computed, so only step 3 runs and no BLAS is used. The FFTs are faster because the x86-64-v3 build uses AVX2."],
 };
-const maxTotal = Math.max(...cases.map(c => c.total.pypi));
-const bars = document.getElementById("bars"), tbody = document.querySelector("#bench-table tbody");
-for (const c of cases) {
-  const speedup = c.total.pypi / c.total.shared;
+// One row per case: a bar per set of wheels, and each variant's speedup over
+// PyPI level with its bar. The table under the chart has the same numbers.
+const KEYS = ["pypi", "shared", "mkl"];
+const run = bench.mkl_session.cases;
+const maxTotal = Math.max(...run.map(c => c.total.pypi));
+const chart = document.getElementById("bench-bars"), tbody = document.querySelector("#bench-table tbody");
+for (const c of run) {
   const [title, description] = CASES[c.name] ?? [c.name, ""];
   const row = document.createElement("div"); row.className = "case";
   const name = document.createElement("div"); name.className = "case-name"; name.textContent = title;
   const desc = document.createElement("div"); desc.className = "case-desc"; desc.textContent = description;
   const track = document.createElement("div"); track.className = "track";
-  for (const key of ["pypi", "shared"]) {
+  const fast = document.createElement("div"); fast.className = "speedup";
+  for (const key of KEYS) {
     const bar = document.createElement("div"); bar.className = `bar ${key}`;
     bar.style.width = `${78 * c.total[key] / maxTotal}%`;
     bar.style.background = `var(--${key})`;
     const label = document.createElement("span"); label.className = "mono"; label.textContent = ms(c.total[key]);
     bar.append(label); track.append(bar);
+    const speedup = document.createElement("span");
+    if (key !== "pypi") { speedup.textContent = `${(c.total.pypi / c.total[key]).toFixed(1)}×`; speedup.style.color = `var(--${key})`; }
+    fast.append(speedup);
   }
-  const fast = document.createElement("div"); fast.className = "speedup"; fast.textContent = `${speedup.toFixed(1)}×`;
-  row.append(name, desc, track, fast); bars.append(row);
+  row.append(name, desc, track, fast); chart.append(row);
   const tr = document.createElement("tr");
-  for (const text of [title, c.total.pypi.toLocaleString("en"), c.total.shared.toLocaleString("en"), `${speedup.toFixed(1)}×`]) {
+  for (const text of [title, ...KEYS.map(k => c.total[k].toLocaleString("en"))]) {
     const td = document.createElement("td"); td.textContent = text; tr.append(td);
   }
   tbody.append(tr);
@@ -445,8 +455,9 @@ document.getElementById("hero-speedup").textContent = `${(sweep.total.pypi / swe
 document.getElementById("hero-eig").textContent = `${Math.round(eig.pypi / eig.shared)}×`;
 document.getElementById("eig-pypi").textContent = ms(eig.pypi);
 document.getElementById("eig-shared").textContent = ms(eig.shared);
-document.getElementById("bench-note").textContent = `Total time, median of ${bench.repeat} runs. ${bench.host}, ${bench.python}, ${bench.date}.`;
+document.getElementById("bench-note").textContent = `Total time, mean of ${bench.mkl_session.processes} processes. ${bench.host}, ${bench.python}, ${bench.date}.`;
 document.getElementById("host").textContent = `Measured with src/lithography.py --benchmark on ${bench.host}.`;
+
 
 
 // Copy buttons

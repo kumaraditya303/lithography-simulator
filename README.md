@@ -14,7 +14,7 @@ a page which explains the simulation and the result from the start.
 With numpy and scipy wheels which share one OpenBLAS, the same script runs a
 focus sweep 1.8× faster than with the wheels on PyPI.
 
-![Total time of three benchmark cases with PyPI wheels and with the shared OpenBLAS variant](docs/images/benchmark.png)
+![Total time of three benchmark cases with PyPI wheels, the shared OpenBLAS variant and the shared MKL variant](docs/images/benchmark.png)
 
 Two things make the variant wheels faster:
 
@@ -25,6 +25,9 @@ Two things make the variant wheels faster:
 - **An x86-64-v3 build.** The variant wheels are compiled for CPUs with AVX2,
   which makes scipy's FFTs faster. PyPI's wheels can't assume AVX2, because
   they have to run on every x86-64 CPU.
+
+With wheels which share one MKL, the focus sweep took 1790 ms in a later run,
+against 1841 ms with the shared OpenBLAS and 3321 ms with PyPI's wheels.
 
 Wheel variants are what let an installer pick builds like these on the
 machines which support them. The variant wheels were built for this comparison
