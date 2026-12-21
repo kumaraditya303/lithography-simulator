@@ -230,7 +230,7 @@ example ``numpy-2.5.4.post1 (x8664v3_openblas64): no provider for `x86_64` ``.
   an OpenBLAS and each start a pool of 64 threads. Wheels which share
   the OpenBLAS of `scipy-openblas64` have one pool, and the eigensolves of the
   focus sweep took 132 ms instead of 1173 ms at the default thread settings
-  (one run, see the [README](../README.md#one-shared-openblas)). The shared
+  (see the [report](variant-benchmark.md#3-benchmark-one-shared-openblas)). The shared
   library is a dependency that depends on the variant, so uv does not install
   it (finding 7), and uv has to select the same variant for both packages,
   which NumPy's metadata prevented (finding 5).
