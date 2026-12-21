@@ -88,109 +88,112 @@ supports and picks the best match. For this workload it means:
 - Nothing changes for the user. `uv run src/lithography.py` installs the best
   build for the machine, with the settings in [`uv.toml`](../uv.toml).
 
-What is measured so far is narrower than that list. On this Mac the `accelerate`
-variant is not faster than the default PyPI wheel, because both are Accelerate
-builds. On an AVX2 Linux host the `openblas` variant matched PyPI as well (see
-the [README](../README.md#benchmark)), because it bundles the same OpenBLAS.
-The index has no `openblas` variant for macOS, so the benchmark below compares
-Accelerate against PyPI's older OpenBLAS wheels. It shows how much the choice
-of BLAS is worth, which is the choice variants make explicit. It does not show
-a speed-up from the variant index itself.
+What is measured so far is narrower than that list. The index's `accelerate`
+and `openblas` variants use the same BLAS as PyPI's wheels and are no faster.
+A variant built here which shares one OpenBLAS between numpy and scipy is
+faster. Both are in the table below.
 
-## 3. Benchmarks
+## 3. Benchmark: one shared OpenBLAS
 
-### Apple M4: Accelerate against OpenBLAS
+PyPI's numpy and scipy wheels for Linux each bundle their own OpenBLAS, and
+each starts its own thread pool. The TCC and the eigensolve alternate between
+the two pools.
 
-Apple M4 (4 performance + 6 efficiency cores, 24 GB), macOS 27.3, uv 0.14.0,
-CPython 3.13.18, numpy 2.5.4, scipy 1.18.1, 19 December 2026. Total time in
-milliseconds. Each figure is the median of three interleaved processes, each
-reporting the median of five runs, with one FFT worker.
+The index has no x86-64-v3 build, so the wheels were built here, from patched
+copies of the WheelNext forks (numpy `2.5.4-variants` at `4a086c132`, scipy
+`wheel-variants` at `a59cf7645`) in an Ubuntu 22.04 container for CPython 3.13.
+The wheels are not published, and the patches and build scripts are not in
+this repository:
 
-| Case | Accelerate, variant | Accelerate, PyPI | OpenBLAS, default | OpenBLAS, 4 threads |
+| | PyPI wheels | `x8664v3_openblas64` wheels |
+|---|---|---|
+| numpy's BLAS | bundled OpenBLAS 0.3.34, ILP64 | `scipy-openblas64` 0.3.34.106.0, ILP64 |
+| scipy's BLAS | bundled OpenBLAS 0.3.31, LP64 | the same `scipy-openblas64`, ILP64 |
+| OpenBLAS thread pools | 2 | 1 |
+| Threads in the benchmark process | 190 | 127 |
+| Compiler baseline | x86-64 | x86-64-v3 |
+
+The wheels declare `scipy-openblas64` as a dependency of the `openblas64`
+variant and contain no OpenBLAS. A `_distributor_init_local.py` in each package
+imports `scipy_openblas64`, which loads the library, and the extension modules
+also have a run path to it.
+
+AMD Ryzen Threadripper 3970X, Linux 6.8, CPython 3.13.18, 21 December 2026,
+default thread settings, one FFT worker. Total time in milliseconds, median of
+two runs (`--repeat 2`). The index's `openblas` variant is included for
+comparison:
+
+| Case | PyPI | Index `openblas` variant | Shared OpenBLAS variant | Shared against PyPI |
 |---|---:|---:|---:|---:|
-| Focus sweep, 16 × 512 px, cold | 886 | 888 | 7812 | 1432 |
-| One image, 1024 px, cold | 334 | 334 | 784 | 484 |
-| One image, 1024 px, warm | 247 | 246 | 248 | 249 |
-| One image, 2048 px, cold | 4517 | 4606 | 5836 | 5639 |
+| Focus sweep, 16 × 512 px, cold | 3418 | 3242 | 1891 | 1.8× |
+| One image, 1024 px, cold | 876 | 877 | 627 | 1.4× |
+| One image, 1024 px, warm | 447 | 467 | 383 | 1.2× |
+| One image, 2048 px, cold | 5020 | 5378 | 4947 | 1.0× |
 
-The same totals relative to the Accelerate variant:
+Time per step in the two cases with a gain, in milliseconds:
 
-| Case | Accelerate, PyPI | OpenBLAS, default | OpenBLAS, 4 threads |
-|---|---:|---:|---:|
-| Focus sweep, 16 × 512 px, cold | 1.0× | 8.8× | 1.6× |
-| One image, 1024 px, cold | 1.0× | 2.3× | 1.4× |
-| One image, 1024 px, warm | 1.0× | 1.0× | 1.0× |
-| One image, 2048 px, cold | 1.0× | 1.3× | 1.2× |
+| Case | Step | PyPI | Index `openblas` variant | Shared OpenBLAS variant |
+|---|---|---:|---:|---:|
+| Focus sweep, 16 × 512 px | TCC | 276 | 211 | 251 |
+| | Eigensolve | 1173 | 1204 | 132 |
+| | FFT | 1021 | 1040 | 708 |
+| One image, 1024 px, cold | TCC | 162 | 133 | 117 |
+| | Eigensolve | 224 | 244 | 93 |
+| | FFT | 262 | 264 | 177 |
 
-Time per step, Accelerate variant against OpenBLAS with default threads:
+With one thread pool the eigensolves of the focus sweep take 132 ms instead of
+1173 ms, and the sweep is 1.8× faster. The cold 1024 px image is 1.4× faster,
+and the 2048 px image is not faster. The index's `openblas` variant is within
+7% of PyPI in every case, in both directions.
 
-| Case | TCC, Accelerate | TCC, OpenBLAS | Eigensolve, Accelerate | Eigensolve, OpenBLAS | FFT, Accelerate | FFT, OpenBLAS |
-|---|---:|---:|---:|---:|---:|---:|
-| Focus sweep, 16 × 512 px | 78 | 2110 | 62 | 4362 | 382 | 662 |
-| One image, 1024 px | 31 | 68 | 55 | 363 | 143 | 227 |
-| One image, 2048 px | 370 | 734 | 3046 | 3662 | 662 | 745 |
+FFT time is also lower with the shared OpenBLAS wheels, which is the whole of
+the 1.2× in the warm case (170 ms against 245 ms). The FFT does not call BLAS,
+and the cause has not been looked into.
 
-Accelerate is faster in every case that uses BLAS or LAPACK. The gap is the
-largest in the focus sweep, where many small problems run back to back: the
-eigensolves take 70× longer on OpenBLAS with default threads. The warm case
-uses no BLAS and is the same for all four.
+A run on 19 December 2026 gave 3323 ms against 1905 ms for the focus sweep
+(1.7×) and 1012 ms against 663 ms for the cold 1024 px image (1.5×).
 
-OpenBLAS needs its thread count tuned, and no single setting is the best. Four
-threads bring the focus sweep down from 7812 ms to 1432 ms, which is still
-1.6× slower than Accelerate. One thread (a single run) gave 1055 ms for the
-focus sweep but 11444 ms for the 2048 px image.
+Limits of this measurement:
 
-Why the defaults are so slow has not been isolated. numpy and scipy each bundle
-their own OpenBLAS (0.3.34 and 0.3.31.dev) with its own thread pool, and the
-thread limit removes most of the gap, which is consistent with the thread pool
-contention measured on Linux in the README. FFT time also goes up in the cold
-OpenBLAS runs even though the FFT does not call BLAS.
+- Each column is one process with two runs per case, run one after the other
+  on a host other users were also using. Differences under about 10% are
+  noise.
+- 32 threads were not measured.
+- On 19 December one further run of the new wheels at default threads took
+  over three minutes instead of under one. The cause is not known.
+- scipy's OpenBLAS changes from 0.3.31 to 0.3.34 and from LP64 to ILP64 at the
+  same time, so the result is not only the thread pool.
+- The repository tests and `--self-test` pass on the new wheels. The numpy and
+  scipy test suites were not run on them, and scipy's ILP64 build is marked
+  experimental upstream.
 
-This is one machine on one day, on mains power. Accelerate's thread
-settings were not varied.
+Two changes to the forks were needed beyond the shared library. numpy's
+x86-64-v3 baseline was named `AVX2`, which numpy 2.5 rejects (it is `X86_V3`
+now). And numpy's variant metadata named the provider entry points, which makes
+uv reject every variant that needs the CPU level (finding 5 below).
 
-### Linux x86-64: x86-64-v3 scipy wheels
-
-Not measured yet. The index currently has no x86-64-v3 build, the only
-CPU-specific variant is `x8664v4_mkl` which needs AVX-512.
-
-The plan is to add x86-64-v3 scipy wheels and compare the PyPI wheel, the `openblas`
-variant and the v3 variant on an AVX2 host, with the same four cases and thread
-settings. This is where a variant could show a speed-up of its own.
-
-### Reproducing
-
-```sh
-uv run --python 3.13 --reinstall src/lithography.py --benchmark              # Accelerate, variant
-uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark  # Accelerate, PyPI
-
-uv venv --no-config --python 3.13 .venv-openblas                             # OpenBLAS
-MACOSX_DEPLOYMENT_TARGET=13.0 uv pip install --no-config \
-  --python .venv-openblas/bin/python --python-platform aarch64-apple-darwin \
-  numpy==2.5.4 scipy==1.18.1
-.venv-openblas/bin/python src/lithography.py --benchmark
-OPENBLAS_NUM_THREADS=4 .venv-openblas/bin/python src/lithography.py --benchmark
-```
-
-The OpenBLAS environment holds the `macosx_11_0_arm64` NumPy and
-`macosx_12_0_arm64` SciPy wheels from PyPI.
+The wheels were installed from a local index with
+`uv pip install numpy==2.5.4.post1 scipy==1.18.1.post1 scipy-openblas64==0.3.34.106.0`
+and run with `src/lithography.py --benchmark`.
 
 ## 4. Feedback on uv
 
-Running this with wheel variants in uv turned up seven problems. The
+Running this with wheel variants in uv turned up eight problems. The
 error output and commands for each are in [uv-feedback.md](uv-feedback.md).
 Findings 1 to 6 are with uv 0.14.0 on macOS arm64, and finding 7 is with uv
-0.13.16 on Linux x86-64.
+0.13.16 on Linux x86-64. Findings 5, 7 and 8 were seen again with uv 0.14.0 on
+Linux x86-64 while installing the wheels built here.
 
 | | Finding | Effect here | Reported |
 |---|---|---|---|
 | 1 | A script environment is reused after the variant settings change | The benchmark compares the wrong wheels unless `--reinstall` is passed | No |
 | 2 | The first run with the default interpreter fails | The index has no macOS arm64 wheel for CPython 3.15, so every command needs `--python 3.13` | No |
-| 3 | The "not at the requested version" hint is wrong | Three different failures point at the same wrong cause | No |
+| 3 | The "not at the requested version" hint is wrong | Four different failures point at the same wrong cause | No |
 | 4 | `uv lock --script` fails | The script cannot be locked | No |
-| 5 | numpy's CPU provider is skipped, scipy's is not | The two packages may get different variants on a v4 host (not tested) | No |
+| 5 | numpy's CPU provider is skipped, scipy's is not | numpy's x86-64-v3 variant could not be installed until its metadata was changed | No |
 | 6 | Nothing in the output or the help mentions variants | The script has to print the variant itself | No |
-| 7 | The MKL variant is installed without `mkl` | `import numpy` fails | [#23931](https://github.com/astral-sh/uv/issues/23931) |
+| 7 | A variant is installed without its own dependency (`mkl`, `scipy-openblas64`) | `import numpy` fails | [#23931](https://github.com/astral-sh/uv/issues/23931) |
+| 8 | A rejected variant is not named | "only unsupported wheel variants" does not say which property failed | No |
 
 Finding 7 is reported as
 [astral-sh/uv#23931](https://github.com/astral-sh/uv/issues/23931). The
@@ -214,6 +217,7 @@ It would help if uv:
 - said that variant wheels cannot be locked yet (4);
 - showed the selected variant on install, like `+ numpy==2.5.4 (accelerate)`
   (6);
-- evaluated variant markers against the selected wheel (7). This would also
-  allow one shared OpenBLAS package for numpy and scipy, which would remove
-  the second thread pool seen in the benchmarks.
+- said which variant property was unsupported when it rejects a wheel (8);
+- evaluated variant markers against the selected wheel (7). The shared
+  OpenBLAS wheels built here need this: until then `scipy-openblas64` has to
+  be installed by name.

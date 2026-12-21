@@ -5,23 +5,30 @@ This page lists what got in the way while running
 [`uv.toml`](../uv.toml): NumPy 2.5.4 and SciPy 1.18.1 from the WheelNext variant
 index, selected by `uv run`.
 
-Findings 1 to 6 were run on 18 December 2026 with uv 0.14.0 on macOS arm64.
-Finding 7 and the notes after it were last run with uv 0.13.16 on Linux x86-64
-and have not been repeated on 0.14.0. Finding 7 is reported as
-[#23931](https://github.com/astral-sh/uv/issues/23931); the others have not been
-reported upstream.
-The [tracking issue](https://github.com/astral-sh/uv/issues/22043) says only the
-pip interface is supported so far, so findings 1 and 4 may be known gaps.
+| | Finding | Effect here | Seen with |
+|---|---|---|---|
+| 1 | A script environment is reused after the variant settings change | The benchmark compares the wrong wheels unless `--reinstall` is passed | A |
+| 2 | A first run with the default interpreter fails | Every README command needs `--python 3.13` | A |
+| 3 | The "not at the requested version" hint is wrong | Four different failures point at the same wrong cause | A, C |
+| 4 | `uv lock --script` fails | The script cannot be locked | A, B |
+| 5 | NumPy's CPU provider is skipped, SciPy's is not | NumPy's x86-64-v3 variant cannot be installed | A, C |
+| 6 | Nothing in the output or the help mentions variants | The script has to report the variant itself | A |
+| 7 | A variant installs without its own dependency | Importing NumPy fails | B, C |
+| 8 | A rejected variant is not named | The cause of finding 5 was only visible with `-v` | C |
 
-| | Finding | Effect here |
-|---|---|---|
-| 1 | A script environment is reused after the variant settings change | The benchmark compares the wrong wheels unless `--reinstall` is passed |
-| 2 | A first run with the default interpreter fails | Every README command needs `--python 3.13` |
-| 3 | The "not at the requested version" hint is wrong | Three different failures point at the same wrong cause |
-| 4 | `uv lock --script` fails | The script cannot be locked |
-| 5 | NumPy's CPU provider is skipped, SciPy's is not | The two packages may get different variants on a v4 host |
-| 6 | Nothing in the output or the help mentions variants | The script has to report the variant itself |
-| 7 | The MKL variant installs without MKL | Importing NumPy fails |
+The three setups:
+
+| | uv | Host | Date | Wheels |
+|---|---|---|---|---|
+| A | 0.14.0 | macOS arm64 | 18 December 2026 | Variant index |
+| B | 0.13.16 | Linux x86-64 | 18 December 2026 | Variant index |
+| C | 0.14.0 | Linux x86-64 | 19 December 2026 | `x8664v3_openblas64` wheels built for the [benchmark](variant-benchmark.md#3-benchmark-one-shared-openblas), from a local index |
+
+Finding 7 is reported as
+[#23931](https://github.com/astral-sh/uv/issues/23931). The others have not been
+reported upstream. The
+[tracking issue](https://github.com/astral-sh/uv/issues/22043) says only the pip
+interface is supported so far, so findings 1 and 4 may be known gaps.
 
 ## 1. A script environment is reused after the variant settings change
 
@@ -36,8 +43,8 @@ $ uv run --python 3.13 src/lithography.py                         # still the or
 ```
 
 There is no message in either direction. The second and fourth commands are the
-ones a benchmark comparison uses, so without `--reinstall` both columns of the
-[README table](../README.md#benchmark) would measure the same wheels.
+ones a benchmark comparison uses, so without `--reinstall` both columns of a
+comparison between variant and PyPI wheels would measure the same wheels.
 
 - **Request:** replace the wheels when the selection would differ, or print a
   line saying that the environment was reused with a different variant.
@@ -90,7 +97,9 @@ platform. The hint appears for:
 
 - CPython 3.15 on macOS arm64 (no platform wheel);
 - free-threaded CPython 3.14 (no `cp314t` wheel);
-- `uv lock --script` (finding 4).
+- `uv lock --script` (finding 4);
+- a local index whose only NumPy 2.5.4.post1 wheel was rejected for its variant
+  (finding 5), where the hint says the version is not on that index.
 
 **Request:** say that the version exists on the first index but has no
 compatible wheel there.
@@ -111,7 +120,7 @@ error: No solution found when resolving dependencies
 
 `uv run` resolves and installs the same requirements. The message does not say
 that locking variant wheels is what is unsupported, and it is followed by the
-hint from finding 3. On Linux x86-64 with 0.13.16 the cause was different and
+hint from finding 3. In setup B the cause was different and
 contradicted its own hint ("no wheels with a matching Python version tag (e.g.,
 `cp312`)", then a list of tags that included `cp312`).
 
@@ -139,6 +148,21 @@ Only NumPy's metadata names that entry point, so the skipped provider is
 NumPy's. It makes no difference on this Mac or on the benchmark host, where the
 only variants that apply are `accelerate` and `openblas`.
 
+**In setup C** a NumPy wheel with the properties
+`x86_64 :: level :: v3` and `blas_lapack :: provider :: openblas64` was refused
+on an AVX2 host, while the SciPy wheel with the same properties installed:
+
+```text
+error: No solution found when resolving dependencies
+  cause: Because numpy==2.5.4.post1 has only unsupported wheel variants and you
+  require numpy==2.5.4.post1, we can conclude that your requirements are unsatisfiable.
+```
+
+Removing the two `plugin-api` lines from NumPy's `pyproject.toml` and
+rebuilding was enough: the wheel then installed. So the skipped provider makes
+its whole namespace unsupported, and no NumPy variant with a CPU level can be
+installed by uv as the fork stands.
+
 **Not tested:** on an x86-64-v4 Linux host, automatic detection would
 presumably select `x8664v4_mkl` for SciPy and `openblas` for NumPy. No such host
 was available. With a `--variants-target` file both packages got `x8664v4_mkl`
@@ -164,9 +188,9 @@ builds in, or should NumPy's metadata drop it?
 (for example `+ numpy==2.5.4 (accelerate)`), and log provider output at debug
 level.
 
-## 7. The MKL variant installs without MKL (uv 0.13.16, Linux)
+## 7. A variant installs without its own dependency
 
-The v4 wheels declare `mkl; "blas_lapack::provider::mkl" in variant_properties`.
+**MKL, setup B.** The index's v4 wheels declare `mkl; "blas_lapack::provider::mkl" in variant_properties`.
 uv accepts the marker but evaluates it as false
 ([#23374](https://github.com/astral-sh/uv/pull/23374) defers evaluation), and
 the wheels do not bundle MKL. With a target file naming v4 and MKL, only `numpy`
@@ -180,24 +204,46 @@ The failure happens while the library loads, before any AVX-512 code runs, so a
 real v4 host would fail in the same way. Nothing warns at install time.
 Reported as [#23931](https://github.com/astral-sh/uv/issues/23931).
 
+**OpenBLAS, setup C.** The same happens with the wheels built for the
+benchmark, which declare
+`scipy-openblas64; "blas_lapack::provider::openblas64" in variant_properties`.
+uv installs `numpy` and `scipy` only, and the import fails with
+`libscipy_openblas64_.so: cannot open shared object file`. Naming
+`scipy-openblas64` in the install command is the workaround, and it is 9 MB
+instead of MKL's 956 MB.
+
 - **Request:** evaluate variant markers against the selected wheel. Until then,
   do not select a variant whose dependencies depend on its own properties, or
   warn.
-- **Workaround:** add `mkl==2026.*` as an ordinary dependency, about 956 MB on
-  every host, or exclude MKL with a target file.
+- **Workaround for MKL:** add `mkl==2026.*` as an ordinary dependency, about
+  956 MB on every host, or exclude MKL with a target file.
 
-## What the benchmark adds
+## 8. A rejected variant is not named
 
-The [benchmark](../README.md#benchmark) found no speed difference between the
-variant and PyPI wheels on an AVX2 host. Two of its causes concern uv:
+The error in finding 5 says "only unsupported wheel variants". It does not name
+the wheel, the property that failed (`x86_64 :: level :: v3`) or the reason
+(the provider was skipped). The reason is only in the `-v` log, as a line about
+the provider and not about the wheel, and the hint that follows is the wrong
+one from finding 3.
 
-- **One shared BLAS needs marker evaluation.** NumPy and SciPy each bundle an
-  OpenBLAS and each start a pool of 64 threads. At the default thread settings
-  the eigensolves of the focus sweep take about eight times longer than with
-  `OPENBLAS_NUM_THREADS=32`. A shared OpenBLAS package would remove the second
-  pool. It would be a dependency that depends on the variant, as in finding 7,
-  and uv would have to select the same variant for both packages, as in
-  finding 5.
+**Request:** name the variant label and the first unsupported property, for
+example ``numpy-2.5.4.post1 (x8664v3_openblas64): no provider for `x86_64` ``.
+
+## Other notes
+
+- **One shared BLAS needs findings 5 and 7 fixed.** NumPy and SciPy each bundle
+  an OpenBLAS and each start a pool of 64 threads. Wheels which share
+  the OpenBLAS of `scipy-openblas64` have one pool, and the eigensolves of the
+  focus sweep took 132 ms instead of 1173 ms at the default thread settings
+  (one run, see the [README](../README.md#one-shared-openblas)). The shared
+  library is a dependency that depends on the variant, so uv does not install
+  it (finding 7), and uv has to select the same variant for both packages,
+  which NumPy's metadata prevented (finding 5).
+- **A local directory works as a variant index.** An `[[index]]` in a
+  `uv.toml` whose `url` is a relative path, with one `index.html` and one
+  `<name>-<version>-variants.json` per package, was read by
+  `uv pip install --config-file` (0.14.0). The path is taken relative to the
+  configuration file.
 - **`--variants-target` worked** for choosing OpenBLAS over MKL and for capping
   the CPU level (0.13.16). A namespace left out of the file counts as
   unsupported. A file with only `[blas_lapack] provider = ["mkl", "openblas"]`
@@ -205,6 +251,8 @@ variant and PyPI wheels on an AVX2 host. Two of its causes concern uv:
   `x86_64::level`. A hint naming the unmatched namespace would help.
 
 ## Reproducing
+
+Findings 1 to 6, on macOS arm64:
 
 ```sh
 uv run --python 3.13 src/lithography.py                           # 1
@@ -219,3 +267,7 @@ uv run -v --python 3.13 --reinstall src/lithography.py --self-test 2>&1 |
 
 Finish with `uv run --python 3.13 --reinstall src/lithography.py` to put the
 variant wheels back.
+
+Finding 7 needs a Linux x86-64 host and a `--variants-target` file naming v4
+and MKL. Finding 8, and the Linux part of findings 5 and 7, need the
+`x8664v3_openblas64` wheels, which are not published.

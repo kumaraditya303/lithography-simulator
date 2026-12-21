@@ -6,3 +6,5 @@ __pycache__/
 *.py.lock
 .vscode/
 .ruff_cache/
+/variants/work/
+.ipynb_checkpoints/

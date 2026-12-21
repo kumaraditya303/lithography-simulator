@@ -5,6 +5,12 @@ projects onto a wafer, and [`src/lithography.py`](src/lithography.py) is its
 command line. It is a small, real NumPy and SciPy workload, used here to try out
 [wheel variants](https://peps.python.org/pep-0825/) in uv.
 
+![A mask of 64 nm contact holes, and its aerial image at best focus and 120 nm out of focus](docs/images/aerial-image.png)
+
+The [notebook](notebooks/lithography.ipynb) walks through the workflow with
+figures: the mask, the light source, the coherent modes, the aerial image, a
+focus sweep, and cold against warm runs.
+
 ```sh
 uv run --python 3.13 src/lithography.py
 uv run --python 3.13 src/lithography.py --benchmark
@@ -35,41 +41,49 @@ runs, with the time spent building the TCC (NumPy's BLAS), in the eigensolve
 ```sh
 uv run --python 3.13 --reinstall src/lithography.py --benchmark              # variants
 uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark  # PyPI
-OPENBLAS_NUM_THREADS=32 uv run --python 3.13 src/lithography.py --benchmark  # fewer threads
 ```
 
-Results on an AMD Ryzen Threadripper 3970X (32 cores, 64 threads, AVX2, no
-AVX-512), Linux 6.8, uv 0.13.16, CPython 3.13.18, NumPy 2.5.4, SciPy 1.18.1,
-18 December 2026. Each figure is the median of three interleaved processes, in
-milliseconds, with one FFT worker. uv selected the `openblas` variant of both
-packages.
+### One shared OpenBLAS
 
-| Case | PyPI, default | Variant, default | PyPI, 32 threads | Variant, 32 threads |
+PyPI's NumPy and SciPy wheels each bundle their own OpenBLAS, and each starts
+its own thread pool. The TCC and the eigensolve alternate between the two
+pools.
+
+`x8664v3_openblas64` variant wheels of NumPy 2.5.4 and SciPy 1.18.1 were built
+from the WheelNext forks for this comparison. They bundle no OpenBLAS: both
+load the library in the `scipy-openblas64` wheel, so the process has one
+OpenBLAS and one thread pool. The wheels are not published and the build
+scripts are not in this repository.
+
+AMD Ryzen Threadripper 3970X (32 cores, 64 threads, AVX2, no AVX-512), Linux
+6.8, CPython 3.13.18, 21 December 2026, default thread settings, one FFT
+worker. Total time in milliseconds, median of two runs (`--repeat 2`):
+
+| Case | PyPI | Index `openblas` variant | Shared OpenBLAS variant | Shared against PyPI |
 |---|---:|---:|---:|---:|
-| Focus sweep, 16 × 512 px, cold | 3394 | 3283 | 2221 | 2225 |
-| One image, 1024 px, cold | 921 | 927 | 728 | 730 |
-| One image, 1024 px, warm | 499 | 502 | 519 | 506 |
-| One image, 2048 px, cold | 5483 | 5450 | 4997 | 4920 |
+| Focus sweep, 16 × 512 px, cold | 3418 | 3242 | 1891 | 1.8× |
+| One image, 1024 px, cold | 876 | 877 | 627 | 1.4× |
+| One image, 1024 px, warm | 447 | 467 | 383 | 1.2× |
+| One image, 2048 px, cold | 5020 | 5378 | 4947 | 1.0× |
 
-Eigensolve time alone, same runs:
+- **The focus sweep is 1.8× faster** with one shared OpenBLAS, and its
+  eigensolves take 132 ms instead of 1173 ms.
+- **The cold 1024 px image is 1.4× faster.** The 2048 px image is not faster.
+- **The process has 127 threads instead of 190.** One OpenBLAS (0.3.34.106.0)
+  is loaded instead of two.
+- **The index's `openblas` variant is not faster than PyPI.** It bundles the
+  same two OpenBLAS libraries, and its differences from PyPI (5% faster to 7%
+  slower) have no consistent direction.
+- **The warm case is 1.2× faster**, from FFT time (170 ms against 245 ms). It
+  uses no BLAS, and the cause has not been looked into.
+- **Each column is one process with two runs per case**, on a host other users
+  were also using, so differences under about 10% are noise. A run on 19
+  December gave 1.7× and 1.5× for the first two cases. One further run of the
+  shared OpenBLAS wheels that day took over three minutes instead of under
+  one; the cause is not known.
 
-| Case | PyPI, default | Variant, default | PyPI, 32 threads | Variant, 32 threads |
-|---|---:|---:|---:|---:|
-| Focus sweep, 16 × 512 px | 1146 | 1001 | 132 | 150 |
-| One image, 1024 px | 251 | 236 | 75 | 76 |
-| One image, 2048 px | 1257 | 1269 | 923 | 880 |
-
-- **The variant wheels are no faster than PyPI's here.** The `openblas` variant
-  bundles the same OpenBLAS releases as the PyPI wheels, and no x86-64-v3 build
-  exists. The only CPU-specific variant is x86-64-v4 with MKL, which this CPU
-  cannot run.
-- **Default thread settings are slower than 32 threads in every cold case.**
-  NumPy and SciPy each bundle their own OpenBLAS, and each starts a pool of 64
-  threads (190 threads in the process, 126 with the limit). The TCC and the
-  eigensolve alternate between the two pools, and the eigensolves of the focus
-  sweep take about eight times longer at the defaults. This is the same for
-  PyPI and variant wheels.
-- **Warm runs are unaffected**, because they use no BLAS.
+How the wheels are built is in the
+[report](docs/variant-benchmark.md#3-benchmark-one-shared-openblas).
 
 ## The model
 
@@ -114,10 +128,20 @@ uv run --python 3.13 --no-project --with numpy==2.5.4 --with scipy==1.18.1 \
   --with pytest python -m pytest tests
 ```
 
+## Notebook
+
+```sh
+uv run --python 3.13 --with numpy==2.5.4 --with scipy==1.18.1 \
+  --with matplotlib --with jupyterlab jupyter lab notebooks/lithography.ipynb
+```
+
+The notebook is committed with its output, so it can be read on GitHub without
+running it. The figure at the top of this page is one of its outputs.
+
 ## More
 
 - [Report](docs/variant-benchmark.md): the workflow, what wheel variants change
-  for it, and Accelerate against OpenBLAS on an Apple M4.
+  for it, and the shared OpenBLAS benchmark.
 - [Feedback on wheel variants in uv](docs/uv-feedback.md): what got in the way
   while running this script.
 - [Provenance](docs/provenance.md): the optical model is adapted from
