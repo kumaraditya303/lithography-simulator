@@ -140,7 +140,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 
 <section class="hero">
   <h1>Simulating how a chip is printed, and making it faster with wheel variants</h1>
-  <p class="lead">This is a small lithography simulator written with numpy and scipy. Most of its time goes to linear algebra, so how fast it runs depends on how numpy and scipy were built. With builds that share one OpenBLAS, a focus sweep runs 1.8× faster. The code and the package versions are the same.</p>
+  <p class="lead">Computational lithography predicts the pattern which a photomask prints on a silicon wafer. Chip makers run these simulations many times for every mask, across many focus settings, before the mask is made. Most of the time goes to dense linear algebra, which in Python means numpy and scipy and the BLAS library they are built against.</p>
+  <p class="lead">This page walks through a small lithography simulator written with numpy and scipy, what each step of it computes, and how wheel variants of numpy and scipy which share one OpenBLAS make a focus sweep 1.8× faster, with the same code and the same package versions.</p>
   <div class="stats">
     <div class="stat"><b class="accent" id="hero-speedup">1.8×</b><span>focus sweep, 16 focus values</span></div>
     <div class="stat"><b id="hero-eig">9×</b><span>eigensolves in that sweep</span></div>
