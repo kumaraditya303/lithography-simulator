@@ -1,0 +1,83 @@
+{
+  "note": "Recorded results of `src/lithography.py --benchmark --repeat 2`, as reported in docs/variant-benchmark.md. Times are medians in milliseconds.",
+  "date": "2026-12-21",
+  "host": "AMD Ryzen Threadripper 3970X (32 cores, 64 threads, AVX2), Linux 6.8",
+  "python": "CPython 3.13.18",
+  "repeat": 2,
+  "wheels": {
+    "pypi": {
+      "label": "PyPI wheels",
+      "openblas_pools": 2,
+      "process_threads": 190
+    },
+    "index": {
+      "label": "Index openblas variant",
+      "openblas_pools": 2
+    },
+    "shared": {
+      "label": "Shared OpenBLAS variant",
+      "openblas_pools": 1,
+      "process_threads": 127
+    }
+  },
+  "cases": [
+    {
+      "name": "Focus sweep, 16 × 512 px, cold",
+      "total": {
+        "pypi": 3418,
+        "index": 3242,
+        "shared": 1891
+      },
+      "steps": {
+        "tcc": {
+          "pypi": 276,
+          "index": 211,
+          "shared": 251
+        },
+        "eigensolve": {
+          "pypi": 1173,
+          "index": 1204,
+          "shared": 132
+        },
+        "fft": {
+          "pypi": 1021,
+          "index": 1040,
+          "shared": 708
+        }
+      }
+    },
+    {
+      "name": "One image, 1024 px, cold",
+      "total": {
+        "pypi": 876,
+        "index": 877,
+        "shared": 627
+      },
+      "steps": {
+        "tcc": {
+          "pypi": 162,
+          "index": 133,
+          "shared": 117
+        },
+        "eigensolve": {
+          "pypi": 224,
+          "index": 244,
+          "shared": 93
+        },
+        "fft": {
+          "pypi": 262,
+          "index": 264,
+          "shared": 177
+        }
+      }
+    },
+    {
+      "name": "One image, 1024 px, warm",
+      "total": {
+        "pypi": 447,
+        "index": 467,
+        "shared": 383
+      }
+    }
+  ]
+}

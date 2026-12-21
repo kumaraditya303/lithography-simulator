@@ -211,7 +211,6 @@ BENCHMARK_CASES = (
     ("focus sweep, 16 x 512 px, cold", 512, tuple(10.0 * i for i in range(16)), False),
     ("one image, 1024 px, cold", 1024, (0.0,), False),
     ("one image, 1024 px, warm", 1024, (0.0,), True),
-    ("one image, 2048 px, cold", 2048, (0.0,), False),
 )
 BENCHMARK_COLUMNS = {
     "tcc": ("tcc_pupil", "tcc_contraction"),

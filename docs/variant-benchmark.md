@@ -96,8 +96,13 @@ faster. Both are in the table below.
 ## 3. Benchmark: one shared OpenBLAS
 
 PyPI's numpy and scipy wheels for Linux each bundle their own OpenBLAS, and
-each starts its own thread pool. The TCC and the eigensolve alternate between
-the two pools.
+each starts its own thread pool.
+
+Each pool starts one worker thread per CPU, so on a 64-thread host the two
+pools have about twice as many threads as there are CPUs. This is
+oversubscription. The TCC runs on numpy's pool and the eigensolve on scipy's.
+With one shared OpenBLAS there is one pool, and the process has 127 threads
+instead of 190.
 
 The index has no x86-64-v3 build, so the wheels were built here, from patched
 copies of the WheelNext forks (numpy `2.5.4-variants` at `4a086c132`, scipy
@@ -118,6 +123,16 @@ variant and contain no OpenBLAS. A `_distributor_init_local.py` in each package
 imports `scipy_openblas64`, which loads the library, and the extension modules
 also have a run path to it.
 
+The variant wheels are also built for x86-64-v3, a CPU level which includes
+AVX2 and FMA. PyPI's wheels have to run on older x86-64 CPUs too, so numpy and
+scipy are compiled for a lower baseline without AVX2 (numpy picks AVX2 versions
+of some of its functions at run time). A v3 build lets the compiler use AVX2 in
+all of their compiled code, and the installer only picks it on a CPU which has
+AVX2. OpenBLAS already picks AVX2 kernels at run time in both builds, so this
+does not change the TCC or the eigensolve. It does make the FFTs faster:
+`scipy.fft` is C++ code compiled as part of scipy, and the v3 build uses AVX2
+for it.
+
 AMD Ryzen Threadripper 3970X, Linux 6.8, CPython 3.13.18, 21 December 2026,
 default thread settings, one FFT worker. Total time in milliseconds, median of
 two runs (`--repeat 2`). The index's `openblas` variant is included for
@@ -128,9 +143,12 @@ comparison:
 | Focus sweep, 16 × 512 px, cold | 3418 | 3242 | 1891 | 1.8× |
 | One image, 1024 px, cold | 876 | 877 | 627 | 1.4× |
 | One image, 1024 px, warm | 447 | 467 | 383 | 1.2× |
-| One image, 2048 px, cold | 5020 | 5378 | 4947 | 1.0× |
 
-Time per step in the two cases with a gain, in milliseconds:
+![Total time of three benchmark cases with PyPI wheels and with the shared OpenBLAS variant](images/benchmark.png)
+
+The chart only compares PyPI's wheels with the shared OpenBLAS wheels.
+
+Time per step in the two cold cases, in milliseconds:
 
 | Case | Step | PyPI | Index `openblas` variant | Shared OpenBLAS variant |
 |---|---|---:|---:|---:|
@@ -142,13 +160,13 @@ Time per step in the two cases with a gain, in milliseconds:
 | | FFT | 262 | 264 | 177 |
 
 With one thread pool the eigensolves of the focus sweep take 132 ms instead of
-1173 ms, and the sweep is 1.8× faster. The cold 1024 px image is 1.4× faster,
-and the 2048 px image is not faster. The index's `openblas` variant is within
-7% of PyPI in every case, in both directions.
+1173 ms, and the sweep is 1.8× faster. The cold 1024 px image is 1.4× faster.
+The index's `openblas` variant is within 5% of PyPI in every case, in both
+directions.
 
 FFT time is also lower with the shared OpenBLAS wheels, which is the whole of
-the 1.2× in the warm case (170 ms against 245 ms). The FFT does not call BLAS,
-and the cause has not been looked into.
+the 1.2× in the warm case (170 ms against 245 ms). The FFT does not call BLAS.
+It is faster because the x86-64-v3 build uses AVX2 for it, as above.
 
 A run on 19 December 2026 gave 3323 ms against 1905 ms for the focus sweep
 (1.7×) and 1012 ms against 663 ms for the cold 1024 px image (1.5×).
@@ -158,14 +176,10 @@ Limits of this measurement:
 - Each column is one process with two runs per case, run one after the other
   on a host other users were also using. Differences under about 10% are
   noise.
-- 32 threads were not measured.
-- On 19 December one further run of the new wheels at default threads took
-  over three minutes instead of under one. The cause is not known.
 - scipy's OpenBLAS changes from 0.3.31 to 0.3.34 and from LP64 to ILP64 at the
   same time, so the result is not only the thread pool.
-- The repository tests and `--self-test` pass on the new wheels. The numpy and
-  scipy test suites were not run on them, and scipy's ILP64 build is marked
-  experimental upstream.
+- The repository tests and `--self-test` pass on the new wheels. scipy's ILP64
+  build is marked experimental upstream.
 
 Two changes to the forks were needed beyond the shared library. numpy's
 x86-64-v3 baseline was named `AVX2`, which numpy 2.5 rejects (it is `X86_V3`

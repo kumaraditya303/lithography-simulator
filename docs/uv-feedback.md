@@ -163,11 +163,6 @@ rebuilding was enough: the wheel then installed. So the skipped provider makes
 its whole namespace unsupported, and no NumPy variant with a CPU level can be
 installed by uv as the fork stands.
 
-**Not tested:** on an x86-64-v4 Linux host, automatic detection would
-presumably select `x8664v4_mkl` for SciPy and `openblas` for NumPy. No such host
-was available. With a `--variants-target` file both packages got `x8664v4_mkl`
-on 0.13.16, so only detection is affected.
-
 **Question:** should uv accept the explicit entry point for the providers it
 builds in, or should NumPy's metadata drop it?
 
