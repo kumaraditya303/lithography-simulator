@@ -34,6 +34,14 @@ numbers and how the wheels were built.
 
 ## Run it
 
+**The result above can't be reproduced with the commands below yet.** It needs the
+`x8664v3_openblas64` wheels of numpy and scipy, which were built locally and
+are not published. The WheelNext index has `openblas` variants, but they bundle
+two OpenBLAS copies like PyPI's wheels and are no faster. The report describes
+[how the wheels were built](docs/variant-benchmark.md#how-the-wheels-were-built)
+and the two workarounds needed to
+[install them with uv](docs/variant-benchmark.md#reproducing-the-result).
+
 Needs uv 0.13.16 or later.
 
 ```sh
@@ -46,14 +54,6 @@ index. `--no-config` switches back to PyPI, and `--reinstall` is needed on the
 first run after switching, because uv reuses the script's environment.
 `--help` lists the other options, such as `--mask`, `--focus-nm` and
 `--output-dir`.
-
-**The result above can't be reproduced with these commands yet.** It needs the
-`x8664v3_openblas64` wheels of numpy and scipy, which were built locally and
-are not published. The WheelNext index has `openblas` variants, but they bundle
-two OpenBLAS copies like PyPI's wheels and are no faster. The report describes
-[how the wheels were built](docs/variant-benchmark.md#how-the-wheels-were-built)
-and the two workarounds needed to
-[install them with uv](docs/variant-benchmark.md#reproducing-the-result).
 
 ## How it works
 
