@@ -1,15 +1,13 @@
 """Build a tiny probe of whether an installer evaluates variant markers.
 
-Writes a local index into <out>/index with three empty projects:
+Writes a local index into <out>/index with two empty projects:
 
-  lithography-variant-probe 1   null, cu12 and cu13 variants, all declaring
-      Requires-Dist: lithography-cu12-sentinel==1 ; variant_label == "cu12"
+  lithography-variant-probe 1   null and cu13 variants, both declaring
       Requires-Dist: lithography-cu13-sentinel==1 ; variant_label == "cu13"
-  lithography-cu12-sentinel 1   ordinary wheel
   lithography-cu13-sentinel 1   ordinary wheel
 
-An installer that evaluates the markers installs the cu12 sentinel with the
-cu12 variant, the cu13 sentinel with the cu13 variant, and neither with null.
+An installer that evaluates the marker installs the sentinel with the cu13
+variant and not with the null variant.
 
 Usage: python sentinel.py [OUT]     (default: variants/work/jax/sentinel)
 """
@@ -23,11 +21,8 @@ import sys
 from wheeltools import HERE, make_index, make_variants, write_wheel
 
 PROBE = "lithography_variant_probe"
-SENTINELS = ("lithography_cu12_sentinel", "lithography_cu13_sentinel")
-PROBE_REQUIRES = (
-    'lithography-cu12-sentinel==1 ; variant_label == "cu12"',
-    'lithography-cu13-sentinel==1 ; variant_label == "cu13"',
-)
+SENTINELS = ("lithography_cu13_sentinel",)
+PROBE_REQUIRES = ('lithography-cu13-sentinel==1 ; variant_label == "cu13"',)
 
 
 def empty_wheel(directory: Path, name: str, requires: tuple[str, ...] = ()) -> Path:

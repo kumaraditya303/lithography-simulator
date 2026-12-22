@@ -12,13 +12,13 @@ Results:
 
 - **Packaging is blocked in uv 0.14.0.** uv selects the right `jax` variant on
   every target, but it does not evaluate `variant_label` markers, so the CUDA
-  variants install without the CUDA plugin and JAX runs on the CPU. Nothing
+  variant installs without the CUDA plugin and JAX runs on the CPU. Nothing
   warns. This is the cause of
   [astral-sh/uv#23931](https://github.com/astral-sh/uv/issues/23931) and of
   finding 7 in [uv-feedback.md](uv-feedback.md).
-- **Compute works.** The JAX propagation agrees with SciPy to 3e-16 on the CPU,
-  with CUDA 12 and with CUDA 13. Per image at 1024 px, JAX is 3.1 times faster
-  than SciPy on the CPU, using about 18 cores against one, and 15.6 times
+- **Compute works.** The JAX propagation agrees with SciPy to 3e-16 on the CPU
+  and with CUDA 13 on a GPU. Per image at 1024 px, JAX is 3.1 times faster
+  than SciPy on the CPU, using about 18 cores against one, and 15.7 times
   faster on an RTX 2060. With the modes also built by JAX, a 16-value focus
   sweep at 512 px is 3.6 times faster on the CPU and 7.3 times on the GPU.
   The machine is shared with other users' jobs, so the timings are indicative
@@ -33,43 +33,44 @@ uv 0.14.0, JAX 0.12.2, NumPy 2.5.4, SciPy 1.18.1.
 ### What was built
 
 Today a user chooses the JAX accelerator with an extra: `jax` for the CPU,
-`jax[cuda12]` or `jax[cuda13]` for an NVIDIA GPU. The extra adds
-`jax-cuda12-plugin[with-cuda]` or `jax-cuda13-plugin[with-cuda]`, which bring
-in the NVIDIA runtime wheels.
+`jax[cuda13]` for an NVIDIA GPU with CUDA 13. The extra adds
+`jax-cuda13-plugin[with-cuda]`, which brings in the NVIDIA runtime wheels.
 
 [`variants/jax/repack.py`](../variants/jax/repack.py) repacks the pure-Python
-`jax` wheel from PyPI as three wheel variants. `jaxlib`, the plugins and the
+`jax` wheel from PyPI as two wheel variants. `jaxlib`, the plugin and the
 NVIDIA wheels are not touched.
 
 | Variant | Properties | Should install |
 |---|---|---|
 | `null` | none | what `jax` installs |
-| `cu12` | `nvidia :: cuda_version_lower_bound :: 12.0`, `nvidia :: sm_arch :: 75_real` | what `jax[cuda12]` installs |
 | `cu13` | `nvidia :: cuda_version_lower_bound :: 13.0`, `nvidia :: sm_arch :: 75_real` or `80_real` | what `jax[cuda13]` installs |
 
-The three wheels have the same METADATA. The requirements of the two extras
-are moved to the variants, and this is the whole change:
+The two wheels have the same METADATA. The requirements of the extra are moved
+to the variant, and this is the whole change:
 
 ```diff
--Provides-Extra: cuda12
--Requires-Dist: jaxlib<=0.12.2,>=0.12.2; extra == "cuda12"
--Requires-Dist: jax-cuda12-plugin[with-cuda]<=0.12.2,>=0.12.2; extra == "cuda12"
-+Requires-Dist: jaxlib<=0.12.2,>=0.12.2; variant_label == "cu12"
-+Requires-Dist: jax-cuda12-plugin[with-cuda]<=0.12.2,>=0.12.2; variant_label == "cu12"
+-Provides-Extra: cuda13
+-Requires-Dist: jaxlib<=0.12.2,>=0.12.2; extra == "cuda13"
+-Requires-Dist: jax-cuda13-plugin[with-cuda]<=0.12.2,>=0.12.2; extra == "cuda13"
++Requires-Dist: jaxlib<=0.12.2,>=0.12.2; variant_label == "cu13"
++Requires-Dist: jax-cuda13-plugin[with-cuda]<=0.12.2,>=0.12.2; variant_label == "cu13"
 ```
 
-and the same for `cuda13` and `cu13`. The extras `cuda`, `cuda12`, `cuda13`,
-`cuda12-local` and `cuda13-local` are removed, so `jax[cuda12]` is not
-supported with these wheels; uv warns that the extra does not exist and
-installs the CPU packages. The other extras (TPU, ROCm, oneAPI) are unchanged.
+The extras `cuda`, `cuda12`, `cuda13`, `cuda12-local` and `cuda13-local` are
+removed, so `jax[cuda13]` is not supported with these wheels; uv warns that
+the extra does not exist and installs the CPU packages. The other extras (TPU,
+ROCm, oneAPI) are unchanged.
+
+There is no CUDA 12 variant. A host whose driver supports CUDA 12 only gets the
+`null` variant and runs on the CPU.
 
 The script checks the download against the hash on PyPI, refuses any marker it
 does not expect, and audits the result: every file other than METADATA, RECORD
 and the new `variant.json` is identical to upstream, RECORD is correct, and the
-requirements of each variant equal those of the matching upstream extra.
+requirements of the `cu13` variant equal those of the upstream `cuda13` extra.
 
 The sm_arch values are only the ones tested or adjacent here. As written,
-`cu12` matches SM 7.5 only, and `cu13` does not match SM 9.0 or newer.
+`cu13` does not match SM 9.0 or newer.
 
 These are local experimental wheels, not JAX releases, and are not published.
 
@@ -91,33 +92,31 @@ gives the same files:
 | File | SHA-256 |
 |---|---|
 | `jax-0.12.2-py3-none-any.whl` (PyPI) | `5c9eb73a69fc0a5df30f81fa9f1b53e8299148a2fb47ccb22447554097951d1f` |
-| `jax-0.12.2-py3-none-any-null.whl` | `38f5454c8f16288f96dc8127dbe9229375d4c0f50e8ac5b819c290b92a00d862` |
-| `jax-0.12.2-py3-none-any-cu12.whl` | `80c1f7c3130cf4c631a452a2309d6f31967155a58a76a3b1b297beb09e84ae72` |
-| `jax-0.12.2-py3-none-any-cu13.whl` | `aacb3639c72ad09c0e0b99d2db9d052f001439c6c5c593ea54d4325021e8b19f` |
+| `jax-0.12.2-py3-none-any-null.whl` | `97fb81bdd5d3cac5ae36c892cfeb233daf44e4b3bd1930e82d6ce64dac226f2c` |
+| `jax-0.12.2-py3-none-any-cu13.whl` | `289b8af87ccd3fd575fc5b03bbd0d49ab9ecdca37fb010f078fd4dab525e11f3` |
 
 ### Result
 
 [`variants/jax.toml`](../variants/jax.toml) makes uv take `jax` from the local
 index and everything else from PyPI. `--variants-target` names a target file
 in [`variants/jax/targets/`](../variants/jax/targets), so that one host can
-resolve for all three kinds of machine.
+resolve for both kinds of machine.
 
 ```sh
 uv venv --no-config --python 3.13 .venv-probe
 uv pip install --config-file variants/jax.toml --python .venv-probe/bin/python \
-  --only-binary :all: --variants-target variants/jax/targets/cuda12.toml \
+  --only-binary :all: --variants-target variants/jax/targets/cuda13.toml \
   jax==0.12.2 numpy==2.5.4 scipy==1.18.1
 ```
 
 | Target | Wheel selected | Packages installed | Ordinary control | Result |
 |---|---|---|---|---|
 | `cpu.toml` | `null` | 6 | `jax`: 6 | passed, same packages |
-| `cuda12.toml` | `cu12` | 6 | `jax[cuda12]`: 21 | **failed**, 15 missing |
 | `cuda13.toml` | `cu13` | 6 | `jax[cuda13]`: 23 | **failed**, 17 missing |
 | none (this host detected) | `cu13` | 6 | `jax[cuda13]`: 23 | **failed**, 17 missing |
 
-Selection is right in every row. On this host both CUDA variants are
-compatible and uv prefers `cu13`. The missing packages are the plugin, its
+Selection is right in every row. A target whose driver supports CUDA 12 only
+gets `null`, as intended. The missing packages are the plugin, its
 PJRT wheel and the NVIDIA runtime wheels: the `variant_label` requirements are
 never applied.
 
@@ -130,18 +129,16 @@ JAX devices: cpu:0; x64 on
 Using cpu:0 (no CUDA device: Unknown backend cuda. Available backends are ['cpu'])
 ```
 
-Not tested: `uv lock`, hosts other than this one, a host whose driver supports
-CUDA 12 only (resolved with a target file, not run), and pip.
+Not tested: `uv lock`, hosts other than this one, and pip.
 
 ### Smallest reproducer
 
 [`variants/jax/sentinel.py`](../variants/jax/sentinel.py) builds a local index
-of three empty projects, which shows the same thing without downloading JAX or
-CUDA. `lithography-variant-probe` has `null`, `cu12` and `cu13` variants, all
+of two empty projects, which shows the same thing without downloading JAX or
+CUDA. `lithography-variant-probe` has `null` and `cu13` variants, both
 declaring:
 
 ```text
-Requires-Dist: lithography-cu12-sentinel==1 ; variant_label == "cu12"
 Requires-Dist: lithography-cu13-sentinel==1 ; variant_label == "cu13"
 ```
 
@@ -149,14 +146,13 @@ Requires-Dist: lithography-cu13-sentinel==1 ; variant_label == "cu13"
 $ uv venv --no-config --python 3.13 .venv-probe
 $ uv pip install --no-config --python .venv-probe/bin/python --preview-features wheel-variants \
     --default-index "$PWD/variants/work/jax/sentinel/index" \
-    --variants-target variants/jax/targets/cuda12.toml lithography-variant-probe
+    --variants-target variants/jax/targets/cuda13.toml lithography-variant-probe
  + lithography-variant-probe==1
 ```
 
 | Target | Variant installed | Sentinel installed | Expected |
 |---|---|---|---|
 | `cpu.toml` | `null` | none | none |
-| `cuda12.toml` | `cu12` | none | `lithography-cu12-sentinel` |
 | `cuda13.toml` | `cu13` | none | `lithography-cu13-sentinel` |
 | none (this host detected) | `cu13` | none | `lithography-cu13-sentinel` |
 
@@ -197,7 +193,7 @@ Two more observations:
 ```sh
 uv venv --no-config --python 3.13 .venv-jax-cpu
 uv pip install --no-config --python .venv-jax-cpu/bin/python \
-  jax==0.12.2 numpy==2.5.4 scipy==1.18.1          # or "jax[cuda12]==0.12.2", "jax[cuda13]==0.12.2"
+  jax==0.12.2 numpy==2.5.4 scipy==1.18.1          # or "jax[cuda13]==0.12.2"
 .venv-jax-cpu/bin/python src/lithography_jax.py --self-test --device cpu
 .venv-jax-cpu/bin/python src/lithography_jax.py --benchmark --device cpu
 ```
@@ -214,11 +210,10 @@ Whole images are compared at the tolerance of the existing tests
 | Environment | Device | Largest absolute error | Relative L2 error |
 |---|---|---|---|
 | `jax` | CPU | 2.2e-16 | 2.0e-16 |
-| `jax[cuda12]` | RTX 2060 | 2.2e-16 | 2.7e-16 |
 | `jax[cuda13]` | RTX 2060 | 2.2e-16 | 2.7e-16 |
 
-[`tests/test_simulator_jax.py`](../tests/test_simulator_jax.py) passes in all
-three environments (51 tests; the CUDA cases are skipped without a GPU). It
+[`tests/test_simulator_jax.py`](../tests/test_simulator_jax.py) passes in both
+environments (51 tests; the CUDA cases are skipped without a GPU). It
 covers odd and even grids, three focus values, zero and open masks, scaling,
 translation, jit against eager, modes built with JAX, and that results are
 float64 on the requested device.
@@ -236,18 +231,17 @@ runs.
 |---|---|---|---|---|
 | SciPy, 1 FFT worker | 133 | 1.0× | 613 | 1.0× |
 | JAX CPU, all 64 CPUs | 37 | 3.6× | 198 | 3.1× |
-| JAX CUDA 12, RTX 2060 | 12 | 11.3× | 39 | 15.6× |
 | JAX CUDA 13, RTX 2060 | 12 | 10.9× | 39 | 15.7× |
 
-CUDA 12 and CUDA 13 run at the same speed. Copying each mask to the GPU and
+Copying each mask to the GPU and
 each image back adds 2 ms per image at 512 px and 5 ms at 1024 px.
 
 The first image also pays for copying the modes and for compilation:
 
-| First image, ms | JAX CPU | JAX CUDA 12 | JAX CUDA 13 |
-|---|---|---|---|
-| 512 px | 142 | 195 | 188 |
-| 1024 px | 268 | 162 | 171 |
+| First image, ms | JAX CPU | JAX CUDA 13 |
+|---|---|---|
+| 512 px | 142 | 188 |
+| 1024 px | 268 | 171 |
 
 Building the modes on the CPU took about 110 ms at 512 px and 480 ms at
 1024 px in these runs, and 2.5 to 8.9 s at 1024 px in an earlier pass while
@@ -272,8 +266,7 @@ milliseconds per sweep, median of 5 sweeps after the first:
 ```
 
 - Each figure is the middle of two runs per environment, which agreed within
-  3%. CUDA 12 and CUDA 13 gave the same times, and the SciPy row was the same
-  in all three environments.
+  3%. The SciPy row was the same in both environments.
 - The images agree with the all-SciPy sweep to 7e-16.
 - The first JAX sweep also compiles: 1175 ms on the CPU and about 900 ms on
   the GPU.
@@ -317,7 +310,7 @@ The machine and both GPUs are shared with other users' jobs.
 
 - The per-image figures come from three runs of each environment, taken in
   turn. Across the three, JAX took 11.8 to 13.1 ms at 512 px and 39.0 to
-  39.5 ms at 1024 px on the GPU, and 36.8 to 37.0 ms and 197 to 201 ms on the
+  39.1 ms at 1024 px on the GPU, and 36.8 to 37.0 ms and 197 to 201 ms on the
   CPU. SciPy took 131 to 135 ms and 609 to 627 ms.
 - An earlier pass, while another job had the same GPU at 98% utilisation, gave
   77 to 87 ms at 1024 px. Those runs are not in the data file.
@@ -328,7 +321,8 @@ The machine and both GPUs are shared with other users' jobs.
 
 - The full benchmark matrix, install sizes and cache behaviour, and changes to
   the walkthrough site.
-- Preserving the explicit `jax[cuda12]` extras next to the variants.
+- A CUDA 12 variant, and preserving the explicit `jax[cuda13]` extra next to
+  the variant.
 - Building the modes with JAX from the main command line: it is in
   `simulator_jax.py` and `--focus-sweep`, but not an option of the other
   actions.

@@ -1,15 +1,16 @@
-"""Repack the upstream jax wheel as null, cu12 and cu13 wheel variants.
+"""Repack the upstream jax wheel as null and cu13 wheel variants.
 
-Only the dependency metadata changes. The requirements of the "cuda12" and
-"cuda13" extras become requirements of the cu12 and cu13 variants:
+Only the dependency metadata changes. The requirements of the "cuda13" extra
+become requirements of the cu13 variant:
 
-  Requires-Dist: jax-cuda12-plugin[with-cuda]<=V,>=V; extra == "cuda12"
-  Requires-Dist: jax-cuda12-plugin[with-cuda]<=V,>=V; variant_label == "cu12"
+  Requires-Dist: jax-cuda13-plugin[with-cuda]<=V,>=V; extra == "cuda13"
+  Requires-Dist: jax-cuda13-plugin[with-cuda]<=V,>=V; variant_label == "cu13"
 
 so that plain "jax==V" asks for the CUDA plugin on the hosts where an
-installer selects a CUDA variant. All three wheels get the same METADATA, and
+installer selects the CUDA variant. Both wheels get the same METADATA, and
 every other file is the upstream one. The CUDA extras are removed (REMOVED
-below): "jax[cuda12]" is not supported with these wheels.
+below): "jax[cuda13]" is not supported with these wheels. There is no CUDA 12
+variant, so a host whose driver supports CUDA 12 only gets the null variant.
 
 These are experimental local wheels and not JAX releases. Do not publish them.
 
@@ -44,10 +45,11 @@ from wheeltools import (
 )
 
 # extra -> the variant label which takes over its requirements.
-EXTRA_TO_LABEL = {"cuda12": "cu12", "cuda13": "cu13"}
-# Extras removed without a replacement: "cuda" is the same as "cuda12", and the
-# -local ones use a CUDA toolkit installed outside the environment.
-REMOVED = {"cuda", "cuda12-local", "cuda13-local"}
+EXTRA_TO_LABEL = {"cuda13": "cu13"}
+# Extras removed without a replacement: CUDA 12 has no variant here ("cuda" is
+# the same as "cuda12"), and the -local ones use a CUDA toolkit installed
+# outside the environment.
+REMOVED = {"cuda", "cuda12", "cuda12-local", "cuda13-local"}
 
 _SIMPLE_EXTRA = re.compile(r"""extra\s*==\s*["']([A-Za-z0-9._-]+)["']""")
 

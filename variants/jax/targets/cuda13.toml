@@ -1,4 +1,4 @@
-# An RTX 2060 (SM 7.5) with a driver that supports CUDA 13, and so CUDA 12 too.
+# An RTX 2060 (SM 7.5) with a driver that supports CUDA 13.
 [nvidia]
 cuda_version_lower_bound = ["13.4", "13.0", "13", "12.9", "12.0", "12"]
 sm_arch = ["75_real", "70_real", "70_virtual"]

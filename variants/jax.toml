@@ -1,4 +1,4 @@
-# Settings for uv to take jax from the locally repacked null, cu12 and cu13
+# Settings for uv to take jax from the locally repacked null and cu13
 # wheel variants in variants/work/jax/index (see variants/jax/repack.py), and
 # everything else from PyPI. The local index lists no other package.
 # Use with: --config-file variants/jax.toml

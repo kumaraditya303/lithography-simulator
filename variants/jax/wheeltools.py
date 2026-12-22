@@ -27,10 +27,6 @@ PROVIDER_CONFIG = HERE / "pyproject.toml"
 # feature are alternatives (PEP 825): a host needs to support one of them.
 VARIANTS: dict[str, list[str]] = {
     "null": [],
-    "cu12": [
-        "nvidia :: cuda_version_lower_bound :: 12.0",
-        "nvidia :: sm_arch :: 75_real",
-    ],
     "cu13": [
         "nvidia :: cuda_version_lower_bound :: 13.0",
         "nvidia :: sm_arch :: 75_real",
@@ -108,7 +104,7 @@ def check_record(path: Path) -> None:
 
 
 def make_variants(wheel: Path, out: Path) -> dict[str, Path]:
-    """Make the null, cu12 and cu13 variants of one ordinary wheel."""
+    """Make the null and cu13 variants of one ordinary wheel."""
     out.mkdir(parents=True, exist_ok=True)
     variantlib = Path(sys.executable).with_name("variantlib")
     made = {}

@@ -42,8 +42,6 @@ def test_cuda_extras_become_variant_requirements():
         "Requires-Dist: numpy>=2.2",
         "Provides-Extra: tpu",
         'Requires-Dist: libtpu==0.0.55.*; extra == "tpu"',
-        'Requires-Dist: jaxlib<=1.0,>=1.0; variant_label == "cu12"',
-        'Requires-Dist: jax-cuda12-plugin[with-cuda]<=1.0,>=1.0; variant_label == "cu12"',
         'Requires-Dist: jax-cuda13-plugin[with-cuda]<=1.0,>=1.0; variant_label == "cu13"',
         "Provides-Extra: rocm",
         'Requires-Dist: jax-rocm7-plugin[device-all,with-rocm]==1.0.*; extra == "rocm"',
@@ -63,18 +61,18 @@ def test_variant_requirements_equal_the_extras():
         assert repack.requirements(new, label=label) == repack.requirements(
             HEAD, extra=extra
         )
-    assert repack.requirements(new, label="cu12") != repack.requirements(
-        new, label="cu13"
-    )
+    assert repack.requirements(new, label="cu13") != plain
+    # CUDA 12 has no variant: its requirements are gone.
+    assert not any("cuda12" in line for line in new.split("\n\n")[0].split("\n"))
 
 
 @pytest.mark.parametrize(
     "marker",
     [
-        'extra == "cuda12" and sys_platform == "linux"',
+        'extra == "cuda13" and sys_platform == "linux"',
         'extra == "cuda12" or extra == "cuda13"',
-        'extra != "cuda12"',
-        '"cuda12" == extra',
+        'extra != "cuda13"',
+        '"cuda13" == extra',
     ],
 )
 def test_other_marker_forms_are_refused(marker):
