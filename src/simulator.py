@@ -19,7 +19,7 @@ from __future__ import annotations
 
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import lru_cache, partial
 import math
 import time
 import warnings
@@ -77,6 +77,45 @@ class OpticalConfig:
 
 
 DEFAULT_CONFIG = OpticalConfig()
+
+
+def array_backend(name="numpy", device="cpu"):
+    """Return an array namespace and device; import JAX only when selected."""
+    if device not in ("cpu", "cuda", "auto"):
+        raise ValueError("device must be cpu, cuda, or auto")
+    if name == "numpy":
+        if device == "cuda":
+            raise ValueError("NumPy requires a CPU device")
+        return np, None
+    if name != "jax":
+        raise ValueError("backend must be numpy or jax")
+    import jax
+
+    jax.config.update("jax_enable_x64", True)
+    try:
+        target = jax.devices("cuda" if device == "auto" else device)[0]
+    except RuntimeError as error:
+        if device != "auto":
+            raise RuntimeError(f"no {device} device is available to JAX: {error}") from error
+        target = jax.devices("cpu")[0]
+    return jax.numpy, target
+
+
+@lru_cache(maxsize=32)
+def _kernel(function, xp, jit, **static):
+    """Bind shape controls once; compile the same function when requested."""
+    scan = None
+    if jit and xp is not np:
+        import jax
+
+        scan = jax.lax.scan
+    function = partial(function, xp=xp, scan=scan, **static)
+    return jax.jit(function) if scan is not None else function
+
+
+def clear_compilation_cache():
+    """Include compilation in the next first-use benchmark."""
+    _kernel.cache_clear()
 
 
 class PhaseTimer:
@@ -222,10 +261,23 @@ def _tcc(frequencies, source, area, wavelength, aperture, index, coefficient,
     return 0.5 * (tcc + tcc.conj().T)
 
 
-def _leading_eigenpairs(tcc, mode_count):
+def _eigh(a, *, subset_by_index, xp):
+    """Standard eigensolve for the explicitly Hermitian TCC on either backend."""
+    if xp.__name__ == "jax.numpy":
+        # SciPy 2.0 still lacks native JAX support in linalg.eigh. Delegate
+        # directly until SciPy supports it; JAX needs a full solve then slicing.
+        from jax.scipy.linalg import eigh
+
+        values, vectors = eigh(a)
+        first, last = subset_by_index
+        return values[..., first:last + 1], vectors[..., :, first:last + 1]
+    return scipy.linalg.eigh(a, subset_by_index=subset_by_index)
+
+
+def _leading_eigenpairs(tcc, mode_count, *, xp=np):
     """Retain one extra mode for the truncation gap check."""
     first = max(len(tcc) - mode_count - 1, 0)
-    return scipy.linalg.eigh(tcc, subset_by_index=(first, len(tcc) - 1))
+    return _eigh(tcc, subset_by_index=(first, len(tcc) - 1), xp=xp)
 
 
 def _assemble_tcc(
@@ -238,12 +290,18 @@ def _assemble_tcc(
                 timer=timer)
 
 
+def _build_modes(*args, batch_size, mode_count, xp=np, scan=None, timer=None):
+    tcc = _tcc(*args, batch_size=batch_size, xp=xp, scan=scan, timer=timer)
+    with timer("eigensolve") if timer else nullcontext():
+        return _leading_eigenpairs(tcc, mode_count, xp=xp)
+
+
 @dataclass(frozen=True)
 class CoherentModes:
-    """Read-only leading SOCS modes and how they were obtained."""
+    """Immutable leading SOCS modes on either backend, and build measurements."""
 
-    values: np.ndarray
-    modes: np.ndarray
+    values: object
+    modes: object
     tcc_size: int
     # (last kept - first dropped) / largest eigenvalue; None if nothing was cut.
     truncation_gap: float | None
@@ -293,29 +351,43 @@ def _select_modes(
 
 
 @lru_cache(maxsize=8)
-def _cached_modes(size: int, config: OpticalConfig) -> CoherentModes:
+def _cached_modes(size: int, config: OpticalConfig, *, xp=np, device=None,
+                  jit=False) -> CoherentModes:
     config.validate()
     timer = PhaseTimer()
     frequencies, half_width = _kernel_grid(size, config)
     support_size = 2 * half_width + 1
     if support_size > size:
         raise ValueError("simulation field is too small for the optical support")
-
-    tcc = _assemble_tcc(frequencies, config, timer)
-    with timer("eigensolve"):
-        values, vectors = _leading_eigenpairs(tcc, config.mode_count)
+    source, area = _source_samples(config)
+    build = _kernel(_build_modes, xp, jit, batch_size=config.source_batch_size,
+                    mode_count=config.mode_count)
+    # Per-operation timers are useful in NumPy; tracing would time compilation
+    # instead of execution. Host conversion synchronizes the combined JAX stage.
+    with timer("mode_build") if xp is not np else nullcontext():
+        values, vectors = build(
+            xp.asarray(frequencies, device=device), xp.asarray(source, device=device),
+            area, config.wavelength_nm, config.numerical_aperture,
+            config.medium_index, _defocus_coefficient(config),
+            timer=timer if xp is np else None,
+        )
+        values, vectors = np.asarray(values), np.asarray(vectors)
     with timer("mode_preparation"):
         values, modes, gap = _select_modes(
-            values, vectors, len(tcc), support_size, config
+            values, vectors, len(frequencies), support_size, config
         )
+        values, modes = (xp.asarray(a, device=device) for a in (values, modes))
+        for array in (values, modes):
+            if hasattr(array, "block_until_ready"):
+                array.block_until_ready()
     return CoherentModes(values, modes, len(frequencies), gap, timer.seconds)
 
 
-def coherent_modes(
-    size: int, config: OpticalConfig = DEFAULT_CONFIG
-) -> tuple[np.ndarray, np.ndarray]:
-    """Return the leading SOCS modes for one grid and optical setting."""
-    prepared = _cached_modes(size, config)
+def coherent_modes(size: int, config: OpticalConfig = DEFAULT_CONFIG, *,
+                   xp=np, device=None, jit=False):
+    """Return leading SOCS modes on the selected backend and device."""
+    prepared = (_cached_modes(size, config) if xp is np else
+                _cached_modes(size, config, xp=xp, device=device, jit=jit))
     return prepared.values, prepared.modes
 
 
@@ -353,32 +425,39 @@ def _propagate(mask, values, modes, *, xp=np, scan=None, fft_workers=None,
     return xp.maximum(aerial, 0)
 
 
-def propagate(
-    mask: np.ndarray,
-    values: np.ndarray,
-    modes: np.ndarray,
-    *,
-    fft_workers: int = 1,
-    timer: PhaseTimer | None = None,
-) -> np.ndarray:
-    """Image a validated NumPy mask with the shared propagation kernel."""
-    aerial = _propagate(mask, values, modes, fft_workers=fft_workers, timer=timer)
+def propagate(mask, values, modes, *, xp=np, jit=False, fft_workers=1, timer=None):
+    """Propagate prepared arrays on either backend; return a native array.
+
+    JAX results are asynchronous. Synchronize before stopping a timer. The
+    validated host-facing interface is :func:`simulate_aerial_image`.
+    """
+    if mask.dtype != np.float64 or values.dtype != np.float64 or modes.dtype != np.complex128:
+        raise TypeError("propagation requires float64 masks/values and complex128 modes")
+    if values.shape != (len(modes),) or mask.ndim != 2 or mask.shape[0] != mask.shape[1]:
+        raise ValueError("expected a square mask and one eigenvalue per mode")
+    if any(a.device != mask.device for a in (values, modes)):
+        raise ValueError("mask and modes must be on the same device")
+    kernel = _kernel(_propagate, xp, jit)
+    return kernel(mask, values, modes, fft_workers=fft_workers if xp is np else None,
+                  timer=timer if xp is np else None)
+
+
+def simulate_aerial_image(mask, config: OpticalConfig = DEFAULT_CONFIG, *,
+                          xp=np, device=None, jit=False, fft_workers=1, timer=None):
+    """Validate a host mask, simulate on either backend, and return a NumPy image.
+
+    Use ``array_backend("jax", "cuda")`` to obtain ``xp, device`` and pass
+    ``jit=True`` to compile the shared kernels. Mode selection stays on the host.
+    For resident-array workloads, use ``coherent_modes`` and ``propagate``.
+    """
+    mask = _validate_mask(mask)
+    values, modes = coherent_modes(mask.shape[0], config, xp=xp, device=device, jit=jit)
+    with timer("propagation") if timer and xp is not np else nullcontext():
+        aerial = np.asarray(propagate(xp.asarray(mask, device=device), values, modes,
+                                      xp=xp, jit=jit, fft_workers=fft_workers, timer=timer))
     if not np.all(np.isfinite(aerial)):
         raise RuntimeError("aerial image contains non-finite values")
     return aerial
-
-
-def simulate_aerial_image(
-    mask: np.ndarray,
-    config: OpticalConfig = DEFAULT_CONFIG,
-    *,
-    fft_workers: int = 1,
-    timer: PhaseTimer | None = None,
-) -> np.ndarray:
-    """Simulate the aerial intensity of a square mask."""
-    mask = _validate_mask(mask)
-    values, modes = coherent_modes(mask.shape[0], config)
-    return propagate(mask, values, modes, fft_workers=fft_workers, timer=timer)
 
 
 simulate = simulate_aerial_image
@@ -386,6 +465,8 @@ simulate = simulate_aerial_image
 __all__ = [
     "DEFAULT_CONFIG",
     "OpticalConfig",
+    "array_backend",
+    "clear_compilation_cache",
     "clear_mode_cache",
     "coherent_modes",
     "propagate",

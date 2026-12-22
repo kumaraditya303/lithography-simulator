@@ -1,4 +1,4 @@
-"""Compare the NumPy implementation to the frozen pre-refactor NumPy implementation."""
+"""Compare each shared backend to the frozen pre-refactor NumPy implementation."""
 
 import json
 from pathlib import Path
@@ -21,13 +21,33 @@ def cold_caches():
     sim.clear_mode_cache()
 
 
+@pytest.fixture(params=[
+    pytest.param(("numpy", "cpu", False), id="numpy"),
+    pytest.param(("jax", "cpu", False), id="jax-cpu-eager"),
+    pytest.param(("jax", "cpu", True), id="jax-cpu-jit"),
+    pytest.param(("jax", "cuda", False), id="jax-cuda-eager"),
+    pytest.param(("jax", "cuda", True), id="jax-cuda-jit"),
+])
+def execution(request):
+    backend, device, jit = request.param
+    if backend == "jax":
+        pytest.importorskip("jax")
+    try:
+        xp, target = sim.array_backend(backend, device)
+    except RuntimeError as error:
+        if device != "cuda":
+            raise
+        pytest.skip(str(error))
+    return {"xp": xp, "device": target, "jit": jit}
+
+
 @pytest.mark.parametrize("name", CASES)
-def test_numpy_matches_original(name):
+def test_shared_backends_match_original(name, execution):
     _, pixel, focus = CASES[name]
     settings = {"pixel_size_nm": pixel, "defocus_nm": focus}
     mask = case_mask(name)
     expected = reference.simulate_aerial_image(mask, reference.OpticalConfig(**settings))
-    actual = sim.simulate_aerial_image(mask, sim.OpticalConfig(**settings))
+    actual = sim.simulate_aerial_image(mask, sim.OpticalConfig(**settings), **execution)
     np.testing.assert_allclose(actual, expected, **TOLERANCE, strict=True)
 
 

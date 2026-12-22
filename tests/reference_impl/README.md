@@ -16,8 +16,8 @@ source revision and reason here.
 The original license and attribution comments are retained. The repository's
 `LICENSE` and `NOTICE` also apply to these copies.
 
-`tests/test_reference_impl.py` compares the NumPy implementation in `src/`
-against this reference with `rtol=1e-14`, `atol=1e-15`.
+`tests/test_reference_impl.py` compares the shared NumPy and JAX eager/JIT
+implementations against this reference with `rtol=1e-14`, `atol=1e-15`.
 It also checks the frozen implementation against `tests/reference.npz`, whose
 images came from the older upstream model described in `docs/provenance.md`.
 That fixture has not been regenerated from this copy.
