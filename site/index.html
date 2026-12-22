@@ -189,6 +189,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <a href="#libraries">numpy, scipy and OpenBLAS</a>
     <a href="#variants">Wheel variants</a>
     <a href="#results">Results</a>
+    <a href="#jax">JAX</a>
     <a href="#notebook">Notebook</a>
     <a href="#running">Running it</a>
   </nav>
@@ -316,6 +317,14 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <summary>Show as a table</summary>
     <table id="bench-table"><thead><tr><th>Case</th><th>PyPI (ms)</th><th>OpenBLAS (ms)</th><th>MKL (ms)</th></tr></thead><tbody></tbody></table>
   </details>
+</section>
+
+<section id="jax">
+  <h2>JAX</h2>
+  <p>The same simulation was also written with JAX, which compiles numpy-style code for the CPU or a GPU. On a GeForce RTX 2060, one 1024 px image is 15.5× faster than with scipy, and a focus sweep 7.0× faster. A wheel variant of <code>jax</code> was also tried as a way to install JAX's CUDA plugin only on machines with an NVIDIA GPU.</p>
+  <div class="links">
+    <a class="link-button" href="jax.html">The simulator with JAX</a>
+  </div>
 </section>
 
 <section id="notebook">

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The lithography simulator with JAX</title>
+<meta name="claude:search" content="How the lithography simulator runs with JAX on the CPU and on an NVIDIA GPU, compared with scipy: per-image and focus sweep timings, and an experiment in installing JAX's CUDA plugin with wheel variants in uv.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Same look as index.html. Grey is scipy, blue is JAX on the CPU and green is
+   JAX on the GPU, everywhere on the page. */
+:root {
+  --bg: #f6f7f9;
+  --surface: #ffffff;
+  --ink: #141a22;
+  --muted: #5d6673;
+  --line: #e2e6eb;
+  --scipy: #b9bfc8;
+  --cpu: #257de0;
+  --gpu: #0f9d76;
+  --amber: #c98a00;
+  --code-bg: #0f1722;
+  --code-ink: #dbe4ee;
+  --display: "Schibsted Grotesk", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
+    --scipy: #59636f; --cpu: #338ced; --gpu: #27c093; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
+  --scipy: #59636f; --cpu: #338ced; --gpu: #27c093; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--display); }
+main { max-width: 900px; margin: 0 auto; padding: 32px 20px 72px; display: grid; gap: 80px; }
+h1, h2, h3 { text-wrap: balance; margin: 0; letter-spacing: -0.02em; }
+h1 { font-size: clamp(2.3rem, 5.5vw, 3.5rem); line-height: 1.05; font-weight: 800; }
+h2 { font-size: 1.75rem; font-weight: 700; }
+h3 { font-size: 1.1rem; font-weight: 700; }
+p { margin: 0; max-width: 64ch; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+code, pre, .mono { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; }
+main > *, section > *, .card > * { min-width: 0; }
+code { font-family: var(--mono); font-size: 0.88em; }
+section { display: grid; gap: 20px; }
+a { color: var(--cpu); }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+
+.back { font-size: 0.9rem; color: var(--muted); text-decoration: none; }
+.back:hover { color: var(--ink); }
+
+/* Hero */
+.hero { gap: 28px; }
+.hero-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px; align-items: center; }
+.hero-text { display: grid; gap: 20px; }
+.hero-art { margin: 0; display: grid; gap: 8px; }
+.hero-art canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(8, 110, 84, 0.55); }
+.hero-art figcaption { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
+.hero .lead { font-size: 1.2rem; color: var(--muted); }
+.stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 28px; margin-top: 8px; }
+.stat b { display: block; font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
+.stat b.gpu { color: var(--gpu); }
+.stat b.cpu { color: var(--cpu); }
+.stat span { display: block; font-size: 0.9rem; color: var(--muted); max-width: 12ch; line-height: 1.35; margin-top: 6px; }
+.toc { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 0.9rem; }
+.toc a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); }
+
+/* Steps */
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.step { display: grid; gap: 8px; align-content: start; }
+.step .n { font: 600 0.8rem var(--mono); color: var(--amber); }
+.step .lib { font: 0.8rem var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 2px; }
+.step .lib b { font-weight: 600; color: var(--cpu); }
+
+/* Bar charts */
+.legend { display: flex; gap: 20px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
+.bars { display: grid; gap: 28px; }
+.case { display: grid; grid-template-columns: 1fr 80px; gap: 4px 16px; align-items: center; }
+.case-name { grid-column: 1 / -1; font-weight: 600; }
+.case-desc { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
+.track { display: grid; gap: 5px; }
+.bar { height: 18px; border-radius: 0 4px 4px 0; display: flex; align-items: center; }
+.bar span { font-size: 0.8rem; margin-left: calc(100% + 8px); white-space: nowrap; color: var(--muted); }
+.bar.cpu span, .bar.gpu span { color: var(--ink); }
+.speedup { display: grid; gap: 5px; font-size: 1.35rem; font-weight: 800; text-align: right; letter-spacing: -0.02em; line-height: 18px; }
+.speedup span { height: 18px; }
+
+/* Wheel filename */
+.wheel { display: grid; gap: 16px; }
+.filename { display: flex; flex-wrap: wrap; align-items: flex-end; font: 0.95rem var(--mono); row-gap: 10px; }
+.filename span { display: grid; gap: 4px; }
+.filename span b { font-weight: 400; padding: 2px 2px 2px 0; border-bottom: 2px solid var(--line); white-space: nowrap; }
+.filename span small { font: 0.7rem var(--display); color: var(--muted); white-space: nowrap; padding-right: 8px; }
+.filename span.new { min-width: 6.5em; }
+.filename span.new b { border-bottom-color: var(--gpu); color: var(--gpu); }
+.filename span.new small { color: var(--ink); }
+.props { display: flex; gap: 8px; flex-wrap: wrap; }
+.props code { padding: 4px 10px; border-radius: 6px; background: color-mix(in srgb, var(--gpu) 13%, transparent); }
+.diff { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: 0; font-size: 0.8rem; line-height: 1.7; font-family: var(--mono); }
+.diff .del { color: #ff8f8f; }
+.diff .add { color: #6fe0b4; }
+td.fail { color: #d64545; font-weight: 600; }
+td.pass { color: var(--gpu); font-weight: 600; }
+
+/* Tables */
+details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+table { border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
+th, td { padding: 6px 14px 6px 0; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+th:first-child, td:first-child { text-align: left; }
+.card table { margin-top: 0; width: 100%; }
+
+/* Commands */
+.cmd { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 84px 14px 16px; overflow-x: auto; }
+.cmd pre { margin: 0; font: 0.85rem/1.6 var(--mono); }
+.cmd button { position: absolute; top: 8px; right: 8px; font: 500 0.75rem var(--display); background: #233042; color: var(--code-ink);
+  border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+.links { display: flex; gap: 10px; flex-wrap: wrap; }
+.link-button { font: 600 0.95rem var(--display); background: var(--amber); color: #141a22; border-radius: 8px; padding: 9px 18px; text-decoration: none; }
+.link-button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 24px; }
+
+@media (max-width: 720px) {
+  .steps, .hero-top { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main>
+
+<section class="hero">
+  <a class="back" href="index.html">← Lithography with wheel variants</a>
+  <div class="hero-top">
+  <div class="hero-text">
+  <h1>The lithography simulator with JAX</h1>
+  <p class="lead">JAX is a Python library for array computing. Its API follows numpy, and it compiles Python functions with XLA into programs for the CPU or a GPU. The same code runs on either. Which one is used depends on whether JAX's CUDA plugin is installed.</p>
+  <p class="lead">This page compares the simulator's scipy code with the same steps written in JAX, on the CPU and on an NVIDIA GPU. It also covers an experiment in installing the right JAX for each machine with wheel variants.</p>
+  <div class="stats">
+    <div class="stat"><b class="gpu" id="hero-gpu-image"></b><span>one image at 1024 px, GPU</span></div>
+    <div class="stat"><b class="gpu" id="hero-gpu-sweep"></b><span>focus sweep, GPU</span></div>
+    <div class="stat"><b class="cpu" id="hero-cpu-image"></b><span>one image at 1024 px, CPU</span></div>
+  </div>
+  </div>
+  <figure class="hero-art">
+    <canvas id="hero-canvas" width="512" height="512" aria-label="The 16 aerial images of a focus sweep of contact holes"></canvas>
+    <figcaption><span>A focus sweep: 16 aerial images</span><span>0 to 150 nm</span></figcaption>
+  </figure>
+  </div>
+  <nav class="toc" aria-label="Sections">
+    <a href="#jax">JAX</a>
+    <a href="#results">Results</a>
+    <a href="#variants">Wheel variants</a>
+    <a href="#running">Running it</a>
+  </nav>
+</section>
+
+<section id="jax">
+  <h2>JAX</h2>
+  <p>The simulator has three steps. It builds the TCC matrix from the light source and the lens, takes the leading eigenvectors of the TCC as coherent modes, and filters the mask with each mode to get the aerial image. The <a href="index.html#simulation">walkthrough</a> explains each step.</p>
+  <p><code>src/simulator_jax.py</code> writes the steps with JAX, in float64 and complex128 like the scipy code. With <code>jax.jit</code>, step 3 is one compiled function which loops over the 24 modes with <code>lax.scan</code>.</p>
+  <div class="steps">
+    <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">One matrix product over all source points.</span><span class="lib"><span>numpy, BLAS</span><b>jax.numpy</b></span></div>
+    <div class="card step"><span class="n">2</span><h3>Coherent modes</h3><span class="muted"><code>eigh</code> computes every eigenvector. scipy is asked for the leading 25 only.</span><span class="lib"><span>scipy, LAPACK</span><b>jax.numpy.linalg</b></span></div>
+    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">The FFTs for all 24 modes run in one compiled function.</span><span class="lib"><span>scipy.fft</span><b>jax.numpy.fft</b></span></div>
+  </div>
+  <p>By default steps 1 and 2 still run with numpy and scipy, and only step 3 uses JAX. In the focus sweep below, the modes are also built with JAX.</p>
+</section>
+
+<section id="results">
+  <h2>Results</h2>
+  <p>Time per image, and per focus sweep, on a 32-core Linux host with a GeForce RTX 2060.</p>
+  <div class="card" style="display:grid;gap:22px">
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--scipy)"></span>scipy, 1 FFT worker</span>
+      <span><span class="swatch" style="background:var(--cpu)"></span>JAX on the CPU</span>
+      <span><span class="swatch" style="background:var(--gpu)"></span>JAX on the GPU</span>
+    </div>
+    <div class="bars" id="bars"></div>
+  </div>
+  <p class="muted small">One image: median of 5 passes over four masks through the same 24 modes, with the modes already built, then the median of three runs. Focus sweep: median of 5 sweeps after the first, then the middle of two runs. Bars are scaled within each case.</p>
+  <details>
+    <summary>Show as a table</summary>
+    <table id="bench-table"><thead><tr><th>Case</th><th>scipy (ms)</th><th>JAX CPU (ms)</th><th>JAX GPU (ms)</th></tr></thead><tbody></tbody></table>
+  </details>
+</section>
+
+<section id="variants">
+  <h2>Installing JAX with wheel variants</h2>
+  <p>JAX's accelerator is chosen with an extra: <code>jax</code> installs the CPU version, and <code>jax[cuda13]</code> adds the CUDA plugin and the NVIDIA runtime wheels for a GPU with CUDA 13. With <a href="index.html#variants">wheel variants</a>, plain <code>jax</code> could install the right packages on each machine.</p>
+  <p><code>variants/jax/repack.py</code> repacks the <code>jax</code> wheel from PyPI as two variants. <code>null</code> has no properties and installs what <code>jax</code> installs. <code>cu13</code> needs a CUDA 13 driver and a supported GPU, and has the requirements of the <code>cuda13</code> extra:</p>
+  <div class="card wheel">
+    <div class="filename" aria-label="Parts of a wheel filename">
+      <span><b>jax-</b><small>name</small></span><span><b>0.12.2-</b><small>version</small></span><span><b>py3-</b><small>Python</small></span><span><b>none-</b><small>ABI</small></span><span><b>any-</b><small>platform</small></span><span class="new"><b>cu13</b><small>variant label</small></span><span><b>.whl</b><small>&nbsp;</small></span>
+    </div>
+    <div class="props"><code>nvidia :: cuda_version_lower_bound :: 13.0</code><code>nvidia :: sm_arch :: 75_real</code><code>nvidia :: sm_arch :: 80_real</code></div>
+<pre class="diff"><span class="del">-Provides-Extra: cuda13</span>
+<span class="del">-Requires-Dist: jaxlib&lt;=0.12.2,&gt;=0.12.2; extra == "cuda13"</span>
+<span class="del">-Requires-Dist: jax-cuda13-plugin[with-cuda]&lt;=0.12.2,&gt;=0.12.2; extra == "cuda13"</span>
+<span class="add">+Requires-Dist: jaxlib&lt;=0.12.2,&gt;=0.12.2; variant_label == "cu13"</span>
+<span class="add">+Requires-Dist: jax-cuda13-plugin[with-cuda]&lt;=0.12.2,&gt;=0.12.2; variant_label == "cu13"</span></pre>
+  </div>
+  <p>uv 0.14.0 picks the right variant for every target. It does not evaluate <code>variant_label</code> markers, so the <code>cu13</code> wheel installs without the CUDA plugin and JAX runs on the CPU, with no warning. This is <a href="https://github.com/astral-sh/uv/issues/23931">astral-sh/uv#23931</a>, which also affects the <code>scipy-openblas64</code> wheels on the main page.</p>
+  <div class="card">
+    <table class="variants-table">
+      <thead><tr><th>Target</th><th>Wheel selected</th><th>Packages installed</th><th>With the extra</th><th>Result</th></tr></thead>
+      <tbody>
+        <tr><td><code>cpu.toml</code></td><td><code>null</code></td><td>6</td><td>6, <code>jax</code></td><td class="pass">passed</td></tr>
+        <tr><td><code>cuda13.toml</code></td><td><code>cu13</code></td><td>6</td><td>23, <code>jax[cuda13]</code></td><td class="fail">17 of 23 not installed</td></tr>
+        <tr><td>This host, detected</td><td><code>cu13</code></td><td>6</td><td>23, <code>jax[cuda13]</code></td><td class="fail">17 of 23 not installed</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>The 17 are <code>jax-cuda13-plugin</code>, <code>jax-cuda13-pjrt</code> and 15 NVIDIA runtime wheels. Naming the plugin in the install command is the workaround: uv takes the <code>cu13</code> wheel from the variant index and the plugin with its packages from PyPI, and JAX runs on the GPU.</p>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv venv --no-config --python 3.13
+uv pip install --config-file variants/jax.toml --only-binary :all: \
+    --variants-target variants/jax/targets/cuda13.toml \
+    jax "jax-cuda13-plugin[with-cuda]" numpy scipy
+.venv/bin/python src/lithography_jax.py --benchmark --device cuda</pre></div>
+</section>
+
+<section id="running">
+  <h2>Running it</h2>
+  <p><b>The <code>jax</code> variant wheels are not published yet.</b> The results above were measured with them, so the variant install can't be reproduced from published wheels. <code>variants/jax/repack.py</code> builds them locally from the <code>jax</code> wheel on PyPI, and the <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-variants.md#building-them">report</a> has the steps.</p>
+  <p>The commands below use <code>jax</code> and <code>jax[cuda13]</code> from PyPI, which were timed alongside and gave the same figures.</p>
+  <p>On the CPU:</p>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --no-config src/lithography_jax.py --benchmark --device cpu</pre></div>
+  <p>On an NVIDIA GPU with a CUDA 13 driver:</p>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --no-config --with "jax[cuda13]" src/lithography_jax.py --benchmark --device cuda</pre></div>
+  <p class="muted"><code>--focus-sweep</code> runs the focus sweep, and <code>--self-test</code> checks the JAX images against scipy. <code>--device auto</code> uses the GPU if JAX has one and otherwise falls back to the CPU.</p>
+  <div class="links">
+    <a class="link-button" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-variants.md">Full report</a>
+    <a class="link-button secondary" href="index.html">Back to the walkthrough</a>
+  </div>
+</section>
+
+<footer>
+  <p id="host"></p>
+</footer>
+
+</main>
+<script src="data.js"></script>
+<script src="jax-data.js"></script>
+<script>
+"use strict";
+const ms = value => `${value < 100 ? value.toFixed(1) : Math.round(value).toLocaleString("en")} ms`;
+const times = value => `${value.toFixed(1)}×`;
+const el = id => document.getElementById(id);
+const make = (tag, className, text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+function addRow(tbody, cells) {
+  const tr = document.createElement("tr");
+  for (const text of cells) tr.append(make("td", "", text));
+  tbody.append(tr);
+}
+
+// scipy is taken from the CPU environment, as in docs/jax-variants.md; it does
+// not use the GPU.
+const imageOf = (env, size) => JAX.per_image.results.find(r => r.environment === env && r.size === size);
+const image = size => ({
+  scipy: imageOf("cpu", size).scipy,
+  cpu: imageOf("cpu", size).jax,
+  gpu: imageOf("cuda13", size).jax,
+});
+const ALL_SCIPY = "SciPy modes, SciPy propagation", ALL_JAX = "JAX modes, JAX propagation";
+const sweepOf = (env, pipeline) => JAX.focus_sweep.results.find(r => r.environment === env && r.pipeline === pipeline).sweep;
+const sweep = {
+  scipy: sweepOf("cpu", ALL_SCIPY),
+  cpu: sweepOf("cpu", ALL_JAX),
+  gpu: sweepOf("cuda13", ALL_JAX),
+};
+// Results chart
+const KEYS = ["scipy", "cpu", "gpu"];
+const CASES = [
+  ["One image, 512 px", "512 × 512 nm, step 3 only.", image(512)],
+  ["One image, 1024 px", "1024 × 1024 nm, step 3 only.", image(1024)],
+  ["Focus sweep, 16 × 512 px", "One mask at 16 focus values. All three steps run for every focus value, and for JAX the modes are built with JAX too.", sweep],
+];
+const bars = el("bars"), benchBody = document.querySelector("#bench-table tbody");
+for (const [title, description, t] of CASES) {
+  const row = make("div", "case");
+  const track = make("div", "track"), fast = make("div", "speedup");
+  for (const key of KEYS) {
+    const bar = make("div", `bar ${key}`);
+    bar.style.width = `${78 * t[key] / t.scipy}%`;
+    bar.style.background = `var(--${key})`;
+    bar.append(make("span", "mono", ms(t[key])));
+    track.append(bar);
+    const speedup = make("span", "", key === "scipy" ? "" : times(t.scipy / t[key]));
+    speedup.style.color = `var(--${key})`;
+    fast.append(speedup);
+  }
+  row.append(make("div", "case-name", title), make("div", "case-desc", description), track, fast);
+  bars.append(row);
+  addRow(benchBody, [title, ...KEYS.map(k => t[k].toFixed(1))]);
+}
+el("hero-gpu-image").textContent = times(image(1024).scipy / image(1024).gpu);
+el("hero-gpu-sweep").textContent = times(sweep.scipy / sweep.gpu);
+el("hero-cpu-image").textContent = times(image(1024).scipy / image(1024).cpu);
+
+el("host").textContent = `Measured with src/lithography_jax.py on ${JAX.host}. ${JAX.python}, JAX ${JAX.environments.cpu.versions.jax}, numpy ${JAX.packages.numpy}, scipy ${JAX.packages.scipy} from PyPI, ${JAX.date}.`;
+
+// Hero: the 16 aerial images of the focus sweep in a 4 × 4 grid
+(function hero() {
+  const STOPS = ["#03100c", "#0b4a3a", "#0f9d76", "#8ee6c8", "#ffffff"].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
+  const LUT = Array.from({length: 256}, (_, v) => {
+    const t = v / 255 * (STOPS.length - 1), i = Math.min(Math.floor(t), STOPS.length - 2), f = t - i;
+    return STOPS[i].map((c, k) => Math.round(c + (STOPS[i + 1][k] - c) * f));
+  });
+  const canvas = el("hero-canvas"), ctx = canvas.getContext("2d"), side = DEMO.side, tile = canvas.width / 4;
+  ctx.fillStyle = "#03100c"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = true;
+  DEMO.masks.contacts.frames.forEach((b64, n) => {
+    const small = make("canvas"); small.width = small.height = side;
+    const sctx = small.getContext("2d"), img = sctx.createImageData(side, side);
+    const data = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    for (let i = 0; i < data.length; i++) img.data.set([...LUT[data[i]], 255], 4 * i);
+    sctx.putImageData(img, 0, 0);
+    ctx.drawImage(small, (n % 4) * tile + 2, Math.floor(n / 4) * tile + 2, tile - 4, tile - 4);
+  });
+})();
+
+// Copy buttons
+for (const button of document.querySelectorAll("[data-copy]")) {
+  button.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(button.nextElementSibling.textContent); button.textContent = "Copied"; }
+    catch { button.textContent = "Select and copy"; }
+    setTimeout(() => { button.textContent = "Copy"; }, 1500);
+  });
+}
+</script>
+</body>
+</html>

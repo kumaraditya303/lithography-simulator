@@ -87,6 +87,8 @@ each step with figures. The model is not calibrated to a real process.
 
 - [Report](docs/variant-benchmark.md): the workflow, wheel variants and the
   full benchmark.
+- [JAX wheel variants](docs/jax-variants.md): an experiment in selecting JAX's
+  CUDA plugin with a variant, and SciPy against JAX on the CPU and a GPU.
 - [Feedback on wheel variants in uv](docs/uv-feedback.md): what got in the way
   while running this script.
 - [Provenance](docs/provenance.md): the optical model is adapted from
