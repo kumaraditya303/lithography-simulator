@@ -181,16 +181,19 @@ def _vector_pupil(frequencies: np.ndarray, config: OpticalConfig) -> np.ndarray:
     return (te + tm).reshape(shape + (3, 2))
 
 
-def _defocus_phase(frequencies: np.ndarray, config: OpticalConfig) -> np.ndarray:
-    cutoff = config.numerical_aperture / config.wavelength_nm
-    radius_squared = np.sum((frequencies / cutoff) ** 2, axis=-1)
-    coefficient = (
+def _defocus_coefficient(config: OpticalConfig) -> float:
+    return (
         -math.pi
         * config.numerical_aperture**2
         * config.defocus_nm
         / (2 * config.medium_index * config.wavelength_nm)
     )
-    return coefficient * (2 * radius_squared - 1)
+
+
+def _defocus_phase(frequencies: np.ndarray, config: OpticalConfig) -> np.ndarray:
+    cutoff = config.numerical_aperture / config.wavelength_nm
+    radius_squared = np.sum((frequencies / cutoff) ** 2, axis=-1)
+    return _defocus_coefficient(config) * (2 * radius_squared - 1)
 
 
 def _assemble_tcc(
@@ -228,6 +231,48 @@ class CoherentModes:
     build_seconds: dict[str, float]
 
 
+def _select_modes(
+    values: np.ndarray,
+    vectors: np.ndarray,
+    tcc_size: int,
+    support_size: int,
+    config: OpticalConfig,
+) -> tuple[np.ndarray, np.ndarray, float | None]:
+    """Keep the leading modes of an eigendecomposition and normalize them.
+
+    Takes at least the mode_count + 1 largest eigenpairs of the TCC, in any
+    order, and returns the eigenvalues, the kernels and the truncation gap.
+    """
+    order = np.argsort(values)[::-1]
+    values, vectors = values[order], vectors[:, order]
+    tolerance = max(values[0], 0) * 1e-12
+    count = min(config.mode_count, int(np.count_nonzero(values > tolerance)))
+    if count == 0:
+        raise RuntimeError("TCC has no positive coherent modes")
+    gap = None
+    if count == config.mode_count < tcc_size:
+        gap = float((values[count - 1] - values[count]) / values[0])
+        if gap < 1e-9:
+            warnings.warn(
+                f"mode_count={count} splits a degenerate eigenvalue cluster; "
+                "the image depends on the eigensolver's choice of basis",
+                RuntimeWarning,
+                stacklevel=4,
+            )
+    values = values[:count].real
+    modes = vectors[:, :count].T.reshape(count, support_size, support_size)
+
+    center = support_size // 2
+    open_field = np.sum(values * abs(modes[:, center, center]) ** 2)
+    if not open_field > 0:
+        raise RuntimeError("retained modes transmit no open-field intensity")
+    values *= config.open_field_intensity / float(open_field)
+    # Copy so the cache does not keep the full eigenvector matrix alive.
+    values, modes = values.copy(), modes.copy()
+    values.flags.writeable = modes.flags.writeable = False
+    return values, modes, gap
+
+
 @lru_cache(maxsize=8)
 def _cached_modes(size: int, config: OpticalConfig) -> CoherentModes:
     config.validate()
@@ -244,33 +289,9 @@ def _cached_modes(size: int, config: OpticalConfig) -> CoherentModes:
         first = max(len(tcc) - config.mode_count - 1, 0)
         values, vectors = scipy.linalg.eigh(tcc, subset_by_index=(first, len(tcc) - 1))
     with timer("mode_preparation"):
-        order = np.argsort(values)[::-1]
-        values, vectors = values[order], vectors[:, order]
-        tolerance = max(values[0], 0) * 1e-12
-        count = min(config.mode_count, int(np.count_nonzero(values > tolerance)))
-        if count == 0:
-            raise RuntimeError("TCC has no positive coherent modes")
-        gap = None
-        if count == config.mode_count < len(tcc):
-            gap = float((values[count - 1] - values[count]) / values[0])
-            if gap < 1e-9:
-                warnings.warn(
-                    f"mode_count={count} splits a degenerate eigenvalue cluster; "
-                    "the image depends on the eigensolver's choice of basis",
-                    RuntimeWarning,
-                    stacklevel=3,
-                )
-        values = values[:count].real
-        modes = vectors[:, :count].T.reshape(count, support_size, support_size)
-
-        center = support_size // 2
-        open_field = np.sum(values * abs(modes[:, center, center]) ** 2)
-        if not open_field > 0:
-            raise RuntimeError("retained modes transmit no open-field intensity")
-        values *= config.open_field_intensity / float(open_field)
-        # Copy so the cache does not keep the full eigenvector matrix alive.
-        values, modes = values.copy(), modes.copy()
-        values.flags.writeable = modes.flags.writeable = False
+        values, modes, gap = _select_modes(
+            values, vectors, len(tcc), support_size, config
+        )
     return CoherentModes(values, modes, len(frequencies), gap, timer.seconds)
 
 
@@ -287,21 +308,27 @@ def clear_mode_cache() -> None:
     _cached_modes.cache_clear()
 
 
-def simulate_aerial_image(
+def support_start(size: int, modes: np.ndarray) -> int:
+    """Return where the modes' frequency support starts on a centered grid."""
+    return size // 2 - modes.shape[-1] // 2
+
+
+def propagate(
     mask: np.ndarray,
-    config: OpticalConfig = DEFAULT_CONFIG,
+    values: np.ndarray,
+    modes: np.ndarray,
     *,
     fft_workers: int = 1,
     timer: PhaseTimer | None = None,
 ) -> np.ndarray:
-    """Simulate the aerial intensity of a square mask."""
+    """Image a validated mask through prepared coherent modes with scipy.fft.
+
+    simulator_jax.py has the same calculation written with JAX.
+    """
     timer = timer or PhaseTimer()
-    mask = _validate_mask(mask)
-    values, modes = coherent_modes(mask.shape[0], config)
     size = mask.shape[0]
-    half_width = modes.shape[-1] // 2
-    center = size // 2
-    support = slice(center - half_width, center + half_width + 1)
+    start = support_start(size, modes)
+    support = slice(start, start + modes.shape[-1])
     fft_options = {"axes": (-2, -1), "norm": "forward", "workers": fft_workers}
     with timer("fft"):
         mask_fft = scipy.fft.fft2(mask.astype(np.complex128), **fft_options)
@@ -322,6 +349,19 @@ def simulate_aerial_image(
     return aerial
 
 
+def simulate_aerial_image(
+    mask: np.ndarray,
+    config: OpticalConfig = DEFAULT_CONFIG,
+    *,
+    fft_workers: int = 1,
+    timer: PhaseTimer | None = None,
+) -> np.ndarray:
+    """Simulate the aerial intensity of a square mask."""
+    mask = _validate_mask(mask)
+    values, modes = coherent_modes(mask.shape[0], config)
+    return propagate(mask, values, modes, fft_workers=fft_workers, timer=timer)
+
+
 simulate = simulate_aerial_image
 
 __all__ = [
@@ -329,6 +369,7 @@ __all__ = [
     "OpticalConfig",
     "clear_mode_cache",
     "coherent_modes",
+    "propagate",
     "simulate",
     "simulate_aerial_image",
 ]

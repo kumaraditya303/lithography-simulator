@@ -1,0 +1,8 @@
+# Variant provider settings which variantlib writes into the variant.json of
+# the wheels made by repack.py and sentinel.py. Not a project to install.
+[variant.default-priorities]
+namespace = ["nvidia"]
+
+[variant.providers.nvidia]
+requires = ["nvidia-variant-provider>=0.0.1,<1.0.0"]
+plugin-api = "nvidia_variant_provider.plugin:NvidiaVariantPlugin"
