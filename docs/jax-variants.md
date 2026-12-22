@@ -1,5 +1,10 @@
 # JAX wheel variants
 
+This is the historical report for the separate JAX implementation. On `jax-xp`,
+its modules and CLI have been merged into `simulator.py` and `lithography.py`.
+Use [the current instructions](jax-xp.md) for this branch; the commands and
+measurements below refer to the earlier revision.
+
 Two experiments, which do not depend on each other:
 
 1. **Packaging.** Can plain `jax==0.12.2` install the CUDA plugin on a host
@@ -202,11 +207,11 @@ Two more observations:
 
 ### What was added
 
-- [`src/simulator_jax.py`](../src/simulator_jax.py) is the propagation step
+- [`src/simulator_jax.py`](https://github.com/kumaraditya303/lithography-simulator/blob/2ddc8b9/src/simulator_jax.py) is the propagation step
   written with JAX: filter the mask with each coherent mode and add up the
   intensities. It uses float64 and complex128, and with `jit` it is one
   compiled function with a `lax.scan` over the modes.
-- [`src/lithography_jax.py`](../src/lithography_jax.py) is a second script,
+- [`src/lithography_jax.py`](https://github.com/kumaraditya303/lithography-simulator/blob/2ddc8b9/src/lithography_jax.py) is a second script,
   with `jax==0.12.2` added to the pins of `lithography.py`.
   [`lithography.py`](../src/lithography.py) is unchanged and does not import
   JAX.

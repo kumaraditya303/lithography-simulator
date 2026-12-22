@@ -42,6 +42,15 @@ Changed:
 
 ## Reference data
 
+On the `jax-xp` branch the optical formulas are shared between NumPy and JAX.
+The pupil uses functional array expressions, TCC contractions use matrix
+products, and propagation pads modes instead of assigning array slices.
+Sampling, normalization, and physical conventions are unchanged. A small
+eigensolver wrapper delegates to SciPy for NumPy and to `jax.scipy.linalg.eigh`
+for JAX; FFTs use SciPy's native backend dispatch.
+See [the implementation and accuracy checks](jax-xp.md). The reference data
+below have not been regenerated for this refactoring.
+
 ### Frozen local implementation
 
 [`tests/reference_impl/`](../tests/reference_impl/README.md) contains exact

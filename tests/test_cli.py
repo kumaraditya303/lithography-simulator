@@ -105,3 +105,41 @@ def test_rejects_pickled_mask(tmp_path):
     np.save(path, np.array([[{}]], dtype=object))
     result = run("--mask-file", path, check=False)
     assert result.returncode == 2 and "allow_pickle" in result.stderr
+
+
+@pytest.mark.parametrize("jit", [True, False])
+def test_jax_uses_shared_cli_and_outputs(tmp_path, jit):
+    pytest.importorskip("jax")
+    output = tmp_path / "jax-run"
+    options = [] if jit else ["--no-jit"]
+    run(*SMALL, "--backend", "jax", "--device", "cpu", "--focus-nm", 0, 60,
+        "--repeat", 2, "--output-dir", output, *options)
+    environment = json.loads((output / "environment.json").read_text())
+    assert environment["execution"]["backend"] == "jax.numpy"
+    assert environment["execution"]["jit"] is jit
+    assert "jax" in environment["packages"]
+    mask = np.load(output / "mask.npy")
+    summary = json.loads((output / "summary.json").read_text())
+    for entry in summary["results"]:
+        reference = sim.simulate_aerial_image(
+            mask, sim.OpticalConfig(pixel_size_nm=8., defocus_nm=entry["focus_nm"]))
+        np.testing.assert_allclose(np.load(output / entry["aerial"]), reference,
+                                   rtol=1e-14, atol=1e-15)
+    timings = json.loads((output / "timings.json").read_text())
+    for entry in timings["runs"]:
+        cold, warm = entry["samples"]
+        assert (cold["mode_cache"], warm["mode_cache"]) == ("miss", "hit")
+        assert cold["phases"]["mode_build"] > 0
+        assert warm["phases"]["propagation"] > 0
+        assert "mode_build" not in warm["phases"]
+
+
+def test_jax_comparison_cli():
+    pytest.importorskip("jax")
+    result = run("--backend", "jax", "--compare-backends", "--sizes", 512,
+                 "--repeat", 1, "--json")
+    report = json.loads(result.stdout)
+    assert report["environment"]["execution"]["backend"] == "jax.numpy"
+    row, = report["rows"]
+    assert row["accuracy_rtol"] == 1e-14 and row["within_tolerance"]
+    assert row["backend_resident_ms"] > 0

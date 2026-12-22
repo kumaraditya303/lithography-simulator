@@ -42,8 +42,14 @@ were built.
 
 ## Run it
 
+On the `jax-xp` branch, NumPy and JAX share the optical kernels in
+`src/simulator.py`, selected through one CLI with `--backend numpy|jax`.
+The separate JAX scripts have been removed. A small eigensolver wrapper supports
+JAX without a patched SciPy build. See [running and testing the shared implementation](docs/jax-xp.md);
+the benchmark accuracy checks use `rtol=1e-14`.
 The original NumPy-only simulator and CLI are preserved in
 [`tests/reference_impl/`](tests/reference_impl/) for independent accuracy tests.
+The published timing tables below describe the earlier implementation.
 
 **The commands below don't reproduce the result above.** It needs the
 `x8664v3_openblas64` wheels of numpy and scipy, which are not published and

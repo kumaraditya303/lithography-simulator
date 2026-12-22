@@ -32,6 +32,7 @@ from simulator import (
     OpticalConfig,
     PhaseTimer,
     _cached_modes,
+    array_backend,
     _validate_mask,
     clear_mode_cache,
     estimate_peak_bytes,
@@ -90,9 +91,9 @@ def _describe_distribution(name: str) -> dict:
     return report
 
 
-def describe_environment() -> dict:
+def describe_environment(*, xp=np, device=None, jit=False) -> dict:
     is_gil_enabled = getattr(sys, "_is_gil_enabled", lambda: True)
-    return {
+    report = {
         "schema_version": SCHEMA_VERSION,
         "python": {
             "version": sys.version,
@@ -123,6 +124,13 @@ def describe_environment() -> dict:
         },
     }
 
+    report["execution"] = {"backend": xp.__name__, "device": str(device or "cpu"),
+                           "jit": jit}
+    if xp is not np:
+        report["packages"]["jax"] = _describe_distribution("jax")
+        report["packages"]["jaxlib"] = _describe_distribution("jaxlib")
+    return report
+
 
 def _environment_lines(report: dict) -> list[str]:
     python = report["python"]
@@ -132,7 +140,7 @@ def _environment_lines(report: dict) -> list[str]:
         f"Platform {report['platform']['description']}",
     ]
     for name, package in report["packages"].items():
-        config = report["build_config"][name].get("Build Dependencies", {})
+        config = report["build_config"].get(name, {}).get("Build Dependencies", {})
         blas = config.get("blas", {})
         variant = package["variant"]
         if variant is None:
@@ -150,6 +158,9 @@ def _environment_lines(report: dict) -> list[str]:
             f"{blas.get('version', 'unknown')}"
         )
         lines.append(f"  {package['location']}")
+    execution = report["execution"]
+    lines.append(f"Backend {execution['backend']}, device {execution['device']}, "
+                 f"JIT {'on' if execution['jit'] else 'off'}")
     return lines
 
 
@@ -174,7 +185,7 @@ SELF_TEST_REFERENCE = {
 }
 
 
-def self_test() -> list[str]:
+def self_test(**execution) -> list[str]:
     """Run quick correctness checks and return a description of each."""
     config = OpticalConfig(pixel_size_nm=8.0)
     size = 64
@@ -182,24 +193,33 @@ def self_test() -> list[str]:
     mask = ((3 * rows + 5 * columns + rows * columns) % 17) / 16
     passed = []
 
-    def check(description: str, actual, expected, atol: float = 1e-10) -> None:
-        if not np.allclose(actual, expected, rtol=1e-8, atol=atol):
+    def check(description: str, actual, expected, atol: float = 1e-15) -> None:
+        if not np.allclose(actual, expected, rtol=1e-14, atol=atol):
             raise AssertionError(f"self-test failed: {description}")
         passed.append(description)
 
+    def simulate(mask, config, **kwargs):
+        return simulate_aerial_image(mask, config, **execution, **kwargs)
+
     for focus, expected in SELF_TEST_REFERENCE.items():
-        image = simulate_aerial_image(mask, replace(config, defocus_nm=focus))
+        image = simulate(mask, replace(config, defocus_nm=focus))
         pixels = [image[index] for index in SELF_TEST_PIXELS]
         check(f"matches upstream at {focus:g} nm defocus", pixels, expected)
-    image = simulate_aerial_image(mask, config)
-    check("zero mask", simulate_aerial_image(np.zeros_like(mask), config), 0.0)
-    check("open field", simulate_aerial_image(np.ones_like(mask), config), 1.0)
-    scaled = simulate_aerial_image(0.5 * mask, config)
+    image = simulate(mask, config)
+    check("zero mask", simulate(np.zeros_like(mask), config), 0.0)
+    check("open field", simulate(np.ones_like(mask), config), 1.0)
+    scaled = simulate(0.5 * mask, config)
     check("amplitude scaling", scaled, 0.25 * image)
-    shifted = simulate_aerial_image(np.roll(mask, (3, 10), (0, 1)), config)
+    shifted = simulate(np.roll(mask, (3, 10), (0, 1)), config)
     check("translation equivariance", shifted, np.roll(image, (3, 10), (0, 1)))
-    threaded = simulate_aerial_image(mask, config, fft_workers=2)
-    check("FFT workers", threaded, image)
+    if not execution:
+        threaded = simulate(mask, config, fft_workers=2)
+        check("FFT workers", threaded, image)
+    if execution:
+        for focus in SELF_TEST_REFERENCE:
+            focused = replace(config, defocus_nm=focus)
+            check(f"matches NumPy at {focus:g} nm defocus", simulate(mask, focused),
+                  simulate_aerial_image(mask, focused))
     return passed
 
 
@@ -219,19 +239,21 @@ BENCHMARK_COLUMNS = {
 }
 
 
-def benchmark(repeat: int, fft_workers: int) -> list[dict]:
+def benchmark(repeat: int, fft_workers: int, **execution) -> list[dict]:
     """Time the fixed benchmark cases and return median milliseconds for each.
 
-    A cold case builds the coherent modes: the TCC with NumPy's BLAS and the
-    eigensolve with SciPy's LAPACK. A warm case is FFTs and array arithmetic.
+    A cold case builds coherent modes on the selected backend. A warm case
+    reuses them. Both backends use the shared eigensolver wrapper and SciPy FFT APIs.
     """
+    columns = ({"modes": ("mode_build", "mode_preparation"),
+                "propagation": ("propagation",)} if execution else BENCHMARK_COLUMNS)
     rows = []
     for name, size, focuses, warm in BENCHMARK_CASES:
         configs = [replace(DEFAULT_CONFIG, defocus_nm=focus) for focus in focuses]
         mask = make_mask("line-space", size, DEFAULT_CONFIG.pixel_size_nm, 128.0, 64.0)
         clear_mode_cache()
         if warm:
-            simulate_aerial_image(mask, configs[0], fft_workers=fft_workers)
+            simulate_aerial_image(mask, configs[0], fft_workers=fft_workers, **execution)
         samples = []
         for _ in range(repeat):
             if not warm:
@@ -239,17 +261,22 @@ def benchmark(repeat: int, fft_workers: int) -> list[dict]:
             timer = PhaseTimer()
             phases: dict[str, float] = {}
             start = time.perf_counter()
+            images = []
             for config in configs:
-                simulate_aerial_image(
-                    mask, config, fft_workers=fft_workers, timer=timer
-                )
+                images.append(simulate_aerial_image(
+                    mask, config, fft_workers=fft_workers, timer=timer, **execution
+                ))
                 if not warm:
-                    built = _cached_modes(size, config).build_seconds
+                    built = _cached_modes(size, config, **execution).build_seconds
                     for phase, seconds in built.items():
                         phases[phase] = phases.get(phase, 0.0) + seconds
             sample = {"total": time.perf_counter() - start}
+            if execution:
+                from benchmarks import check_accuracy
+                references = [simulate_aerial_image(mask, config) for config in configs]
+                check_accuracy(images, references)
             phases |= timer.seconds
-            for column, names in BENCHMARK_COLUMNS.items():
+            for column, names in columns.items():
                 sample[column] = sum(phases.get(phase, 0.0) for phase in names)
             samples.append(sample)
         row = {
@@ -261,8 +288,8 @@ def benchmark(repeat: int, fft_workers: int) -> list[dict]:
     return rows
 
 
-def _print_benchmark(args: argparse.Namespace) -> None:
-    environment = describe_environment()
+def _print_benchmark(args: argparse.Namespace, **execution) -> None:
+    environment = describe_environment(**execution)
     print("\n".join(_environment_lines(environment)))
     threads = ", ".join(
         f"{name}={value}"
@@ -270,19 +297,14 @@ def _print_benchmark(args: argparse.Namespace) -> None:
         if value is not None
     )
     print(f"CPUs {os.cpu_count()}; thread settings: {threads or 'none (defaults)'}")
-    rows = benchmark(args.repeat, args.fft_workers)
+    rows = benchmark(args.repeat, args.fft_workers, **execution)
     if os.path.isdir("/proc/self/task"):
         print(f"Threads in this process: {len(os.listdir('/proc/self/task'))}")
-    print(
-        f"\nMedian of {args.repeat} runs in ms; FFT workers={args.fft_workers}\n"
-        f"{'case':32}{'total':>9}{'min':>9}{'max':>9}"
-        f"{'tcc':>9}{'eigensolve':>12}{'fft':>9}"
-    )
+    columns = list(rows[0])
+    print(f"\nMedian of {args.repeat} runs in ms; FFT workers={args.fft_workers}")
+    print(f"{'case':40}" + "".join(f"{key:>13}" for key in columns[1:]))
     for row in rows:
-        print(
-            f"{row['case']:32}{row['total']:9.1f}{row['min']:9.1f}{row['max']:9.1f}"
-            f"{row['tcc']:9.1f}{row['eigensolve']:12.1f}{row['fft']:9.1f}"
-        )
+        print(f"{row['case']:40}" + "".join(f"{row[key]:13.1f}" for key in columns[1:]))
 
 
 # ---------------------------------------------------------------------------
@@ -319,8 +341,19 @@ def build_parser() -> argparse.ArgumentParser:
     actions.add_argument(
         "--benchmark",
         action="store_true",
-        help="time fixed cases; honours only --repeat (default 5) and --fft-workers",
+        help="time fixed cases on the selected backend (--repeat defaults to 5)",
     )
+
+    actions.add_argument("--compare-backends", action="store_true",
+                         help="compare NumPy and the selected backend on identical modes")
+    actions.add_argument("--focus-sweep", action="store_true",
+                         help="compare a 16-focus sweep with independently built modes")
+    parser.add_argument("--backend", choices=("numpy", "jax"), default="numpy")
+    parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
+    parser.add_argument("--no-jit", dest="jit", action="store_false")
+    parser.add_argument("--sizes", type=_integer(3), nargs="+", default=[512, 1024],
+                        help="grids for --compare-backends")
+    parser.add_argument("--json", action="store_true", help="comparison results as JSON")
 
     mask = parser.add_argument_group("mask")
     source = mask.add_mutually_exclusive_group()
@@ -408,15 +441,15 @@ def _load_mask(args: argparse.Namespace) -> tuple[np.ndarray, dict]:
     return make_mask(name, size, args.pixel_size_nm, pitch, width), parameters
 
 
-def _run_sample(mask: np.ndarray, config: OpticalConfig, fft_workers: int):
+def _run_sample(mask: np.ndarray, config: OpticalConfig, fft_workers: int, **execution):
     """Simulate once and report whether the modes came from the cache."""
     hits = _cached_modes.cache_info().hits
     timer = PhaseTimer()
     start = time.perf_counter()
-    image = simulate_aerial_image(mask, config, fft_workers=fft_workers, timer=timer)
+    image = simulate_aerial_image(mask, config, fft_workers=fft_workers, timer=timer, **execution)
     total = time.perf_counter() - start
     hit = _cached_modes.cache_info().hits > hits
-    prepared = _cached_modes(len(mask), config)
+    prepared = _cached_modes(len(mask), config, **execution)
     phases = timer.seconds if hit else prepared.build_seconds | timer.seconds
     sample = {"mode_cache": "hit" if hit else "miss", "total": total, "phases": phases}
     return image, prepared, sample
@@ -434,7 +467,7 @@ def _write_pgm(path: Path, image: np.ndarray) -> None:
     path.write_bytes(header + pixels.tobytes())
 
 
-def run(args: argparse.Namespace) -> None:
+def run(args: argparse.Namespace, **execution) -> None:
     if args.preview and args.output_dir is None:
         raise ValueError("--preview requires --output-dir")
     if not (math.isfinite(args.threshold) and args.threshold > 0):
@@ -469,7 +502,7 @@ def run(args: argparse.Namespace) -> None:
         args.output_dir.mkdir(parents=True, exist_ok=True)
         np.save(args.output_dir / "mask.npy", mask)
 
-    environment = describe_environment()
+    environment = describe_environment(**execution)
     print("\n".join(_environment_lines(environment)))
     field = size * base.pixel_size_nm
     mask_text = ", ".join(f"{key}={value}" for key, value in mask_parameters.items())
@@ -482,10 +515,10 @@ def run(args: argparse.Namespace) -> None:
     results, timings = [], []
     for index, config in enumerate(configs):
         for _ in range(args.warmup):
-            simulate_aerial_image(mask, config, fft_workers=args.fft_workers)
+            simulate_aerial_image(mask, config, fft_workers=args.fft_workers, **execution)
         samples = []
         for _ in range(args.repeat):
-            image, prepared, sample = _run_sample(mask, config, args.fft_workers)
+            image, prepared, sample = _run_sample(mask, config, args.fft_workers, **execution)
             samples.append(sample)
         metrics = image_metrics(image, args.threshold)
         result = {
@@ -558,21 +591,38 @@ def run(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.describe_environment:
-        print(json.dumps(describe_environment(), indent=2))
-        return 0
-    if args.self_test:
-        for description in self_test():
-            print(f"ok  {description}")
-        return 0
-    if args.benchmark:
-        args.repeat = args.repeat or 5
-        _print_benchmark(args)
-        return 0
-    args.repeat = args.repeat or 1
     try:
-        run(args)
-    except (ValueError, OSError, RuntimeError) as error:
+        xp, device = array_backend(args.backend, args.device)
+        execution = {} if xp is np else dict(xp=xp, device=device, jit=args.jit)
+        if args.describe_environment:
+            print(json.dumps(describe_environment(**execution), indent=2))
+        elif args.self_test:
+            for description in self_test(**execution):
+                print(f"ok  {description}")
+        elif args.compare_backends or args.focus_sweep:
+            from benchmarks import benchmark as compare, focus_sweep
+            args.repeat = args.repeat or 5
+            if args.focus_sweep:
+                rows = focus_sweep(args.size or 512, tuple(10. * i for i in range(16)),
+                                   args.repeat, args.fft_workers, xp, device, args.jit)
+            else:
+                rows = compare(args.sizes, args.repeat, args.fft_workers,
+                               xp, device, args.jit)
+            if args.json:
+                print(json.dumps(dict(environment=describe_environment(**execution),
+                                      rows=rows), indent=2))
+            else:
+                print("\n".join(_environment_lines(describe_environment(**execution))))
+                for row in rows:
+                    print(", ".join(f"{key}={value:.6g}" if isinstance(value, float)
+                                    else f"{key}={value}" for key, value in row.items()))
+        elif args.benchmark:
+            args.repeat = args.repeat or 5
+            _print_benchmark(args, **execution)
+        else:
+            args.repeat = args.repeat or 1
+            run(args, **execution)
+    except (ValueError, OSError, RuntimeError, ImportError) as error:
         parser.error(str(error))
     return 0
 
