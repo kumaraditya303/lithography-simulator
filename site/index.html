@@ -190,6 +190,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <a href="#variants">Wheel variants</a>
     <a href="#results">Results</a>
     <a href="#jax">JAX</a>
+    <a href="#pytorch">PyTorch</a>
     <a href="#notebook">Notebook</a>
     <a href="#running">Running it</a>
   </nav>
@@ -324,6 +325,14 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p>The same simulation was also written with JAX, which compiles numpy-style code for the CPU or a GPU. On a GeForce RTX 2060, one 1024 px image is 15.5× faster than with scipy, and a focus sweep 7.0× faster. A wheel variant of <code>jax</code> was also tried as a way to install JAX's CUDA plugin only on machines with an NVIDIA GPU.</p>
   <div class="links">
     <a class="link-button" href="jax.html">The simulator with JAX</a>
+  </div>
+</section>
+
+<section id="pytorch">
+  <h2>PyTorch</h2>
+  <p>The simulation was also written with PyTorch, using the CPU and CUDA 13.4 wheels from PyTorch's own package indexes. On a GeForce RTX 2060, one 1024 px image is 13.9× faster than with scipy, and a focus sweep 7.3× faster.</p>
+  <div class="links">
+    <a class="link-button" href="torch.html">The simulator with PyTorch</a>
   </div>
 </section>
 

@@ -14,7 +14,11 @@ a page which explains the simulation and the result from the start.
 With numpy and scipy wheels which share one OpenBLAS, the same script runs a
 focus sweep 1.8× faster than with the wheels on PyPI.
 
-![Total time of three benchmark cases with PyPI wheels, the shared OpenBLAS variant and the shared MKL variant](docs/images/benchmark.png)
+![Time of a focus sweep and of one image with PyPI wheels, the shared OpenBLAS and MKL variants, and JAX and PyTorch on the CPU and on an RTX 2060](docs/images/benchmark-all.png)
+
+The JAX and PyTorch versions of the simulation were run in another session,
+on the same host with a GeForce RTX 2060. Their speedups are against PyPI's
+numpy and scipy in that session.
 
 Two things make the variant wheels faster:
 
@@ -89,6 +93,8 @@ each step with figures. The model is not calibrated to a real process.
   full benchmark.
 - [JAX wheel variants](docs/jax-variants.md): an experiment in selecting JAX's
   CUDA plugin with a variant, and SciPy against JAX on the CPU and a GPU.
+- [PyTorch](docs/pytorch.md): SciPy against PyTorch on the CPU and a GPU, with
+  the wheels from PyTorch's package indexes.
 - [Feedback on wheel variants in uv](docs/uv-feedback.md): what got in the way
   while running this script.
 - [Provenance](docs/provenance.md): the optical model is adapted from
