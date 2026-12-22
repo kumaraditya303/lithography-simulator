@@ -31,19 +31,30 @@ against 1841 ms with the shared OpenBLAS and 3321 ms with PyPI's wheels.
 
 Wheel variants are what let an installer pick builds like these on the
 machines which support them. The variant wheels were built for this comparison
-from the WheelNext forks and are not published. Measured on a 32-core AMD
-Threadripper with Linux. The [report](docs/variant-benchmark.md) has the full
-numbers and how the wheels were built.
+from the WheelNext forks and are not published; [`variants/`](variants) has
+the build script. Measured on a 32-core AMD Threadripper with Linux. The
+[report](docs/variant-benchmark.md) has the full numbers and how the wheels
+were built.
 
 ## Run it
 
-**The result above can't be reproduced with the commands below yet.** It needs the
-`x8664v3_openblas64` wheels of numpy and scipy, which were built locally and
-are not published. The WheelNext index has `openblas` variants, but they bundle
-two OpenBLAS copies like PyPI's wheels and are no faster. The report describes
-[how the wheels were built](docs/variant-benchmark.md#how-the-wheels-were-built)
-and the two workarounds needed to
-[install them with uv](docs/variant-benchmark.md#reproducing-the-result).
+**The commands below don't reproduce the result above.** It needs the
+`x8664v3_openblas64` wheels of numpy and scipy, which are not published and
+have to be built locally first:
+
+```sh
+variants/build.sh   # needs conda, uv, git and unzip on Linux x86-64
+uv venv --no-config --python 3.13
+uv pip install --config-file variants/openblas64.toml numpy scipy scipy-openblas64
+.venv/bin/python src/lithography.py --benchmark
+```
+
+The report describes [the build](docs/variant-benchmark.md#building-the-wheels-locally)
+and the two workarounds in the
+[install command](docs/variant-benchmark.md#reproducing-the-result). The
+WheelNext index has `openblas` variants, but they bundle two OpenBLAS copies
+like PyPI's wheels and are no faster, and those are what the commands below
+install.
 
 Needs uv 0.13.16 or later.
 

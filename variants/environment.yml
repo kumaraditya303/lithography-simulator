@@ -1,0 +1,10 @@
+# Compilers for building the variant wheels (see build.sh): the same gcc
+# release as the ubuntu-22.04 runners used by the wheelnext forks' CI.
+# Python comes from uv, and the Python build tools from pip.
+channels:
+  - conda-forge
+dependencies:
+  - gcc=11
+  - gxx=11
+  - gfortran=11
+  - pkg-config

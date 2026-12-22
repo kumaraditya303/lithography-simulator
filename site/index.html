@@ -124,7 +124,6 @@ input[type="range"] { width: 100%; accent-color: var(--amber); }
 .compare th:first-child, .compare td:first-child { width: 40%; color: var(--muted); }
 .compare th, .compare td { padding: 10px 14px 10px 0; text-align: left; }
 .compare td.yes { font-weight: 600; }
-.threads-table td:not(:first-child) { font-variant-numeric: tabular-nums; vertical-align: middle; }
 
 
 /* Results */
@@ -150,6 +149,7 @@ th:first-child, td:first-child { text-align: left; }
 .link-button { font: 600 0.95rem var(--display); background: var(--amber); color: #141a22; border-radius: 8px; padding: 9px 18px; text-decoration: none; }
 .link-button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .link-button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.cmd + .cmd { margin-top: -8px; }
 
 /* Commands */
 .cmd { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 84px 14px 16px; overflow-x: auto; }
@@ -190,6 +190,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <a href="#variants">Wheel variants</a>
     <a href="#results">Results</a>
     <a href="#notebook">Notebook</a>
+    <a href="#running">Running it</a>
   </nav>
 </section>
 
@@ -265,19 +266,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p class="muted small">Each square is one worker thread on the 64-thread benchmark host.</p>
   <h3>Oversubscription</h3>
   <p>Each OpenBLAS pool has a worker thread for every CPU but one, because the thread which makes the call does a share of the work too. On the 64-thread host that is 63 workers per pool, so the two pools together have about twice as many threads as there are CPUs. This is called oversubscription. Step 1 runs on numpy's pool and step 2 on scipy's, one after the other, 16 times in a focus sweep.</p>
-  <p>scipy.fft has a third pool of 63 threads, the same in both builds. It starts on the first FFT, even with <code>workers=1</code>, which is what the benchmark uses. The threads in the process add up like this:</p>
-  <div class="card">
-    <table class="compare threads-table">
-      <thead><tr><th></th><th>PyPI wheels</th><th>Shared OpenBLAS variant</th></tr></thead>
-      <tbody>
-        <tr><td>Main thread</td><td>1</td><td>1</td></tr>
-        <tr><td>numpy's OpenBLAS pool</td><td>63</td><td rowspan="2">63, shared</td></tr>
-        <tr><td>scipy's OpenBLAS pool</td><td>63</td></tr>
-        <tr><td>scipy.fft pool</td><td>63</td><td>63</td></tr>
-        <tr><td><b>Total</b></td><td><b>190</b></td><td><b>127</b></td></tr>
-      </tbody>
-    </table>
-  </div>
+  <p>scipy.fft has a third pool of 63 threads, the same in both builds. It starts on the first FFT, even with <code>workers=1</code>, which is what the benchmark uses.</p>
   <p>With numpy and scipy built to load the same OpenBLAS from the <code>scipy-openblas64</code> wheel, there is one pool, and the process has 127 threads instead of 190. The eigensolves of the focus sweep take <b class="mono" id="eig-shared"></b> instead of <b class="mono" id="eig-pypi"></b>.</p>
 </section>
 
@@ -306,7 +295,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
       </tbody>
     </table>
   </div>
-  <p class="muted">The shared OpenBLAS wheels were built locally for this comparison from the WheelNext forks of numpy and scipy. They are not published yet, so the results below can't be reproduced yet. See <a href="#reproducing">Running it</a>.</p>
+  <p class="muted">The shared OpenBLAS wheels were built locally from the WheelNext forks of numpy and scipy and are not published yet. See <a href="#running">Running it</a>.</p>
 </section>
 
 <section id="results">
@@ -338,22 +327,21 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   </div>
 </section>
 
-<section>
+<section id="running">
   <h2>Running it</h2>
-  <p id="reproducing"><b>The results on this page can't be reproduced with the commands below yet.</b> They need the <code>x8664v3_openblas64</code> wheels of numpy and scipy, which were built locally and are not published. The commands below install the WheelNext index's <code>openblas</code> variants, which bundle two OpenBLAS copies like PyPI's wheels and are no faster.</p>
-  <p class="muted"><code>uv.toml</code> in the repository makes uv take numpy and scipy from the WheelNext variant index. It needs uv 0.13.16 or later.</p>
+  <p id="reproducing"><b>The results on this page can't be reproduced from published wheels yet.</b> They need the <code>x8664v3_openblas64</code> and <code>x8664v3_mkl</code> wheels of numpy and scipy, which are not published and have to be built locally first, on Linux x86-64:</p>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>variants/build.sh
+uv venv --no-config --python 3.13
+uv pip install --config-file variants/openblas64.toml numpy scipy scipy-openblas64
+.venv/bin/python src/lithography.py --benchmark</pre></div>
+  <p>Without them, the commands below install the WheelNext index's <code>openblas</code> variants, which bundle two OpenBLAS copies like PyPI's wheels and are no faster. They need uv 0.13.16 or later.</p>
   <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 src/lithography.py --benchmark</pre></div>
   <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark  # PyPI wheels</pre></div>
-  <h3>Installing the locally built wheels</h3>
-  <p>Installing the locally built wheels with uv also needs two workarounds. numpy's variant metadata had to be changed before uv accepted the x86-64-v3 build, and <code>scipy-openblas64</code> has to be named in the install command, because uv does not install a dependency which only applies to the selected variant (<a href="https://github.com/astral-sh/uv/issues/23931">astral-sh/uv#23931</a>). </p>
-  <h3>How the wheels were built</h3>
-  <p>The wheels were built in an Ubuntu 22.04 container for CPython 3.13, from the WheelNext forks of numpy and scipy with two small patches. Both are compiled for x86-64-v3 and against <code>scipy-openblas64</code> 0.3.34, the 64-bit integer OpenBLAS which numpy already uses on PyPI. Neither wheel contains a copy of OpenBLAS: each one loads the library from the <code>scipy-openblas64</code> wheel, so the process has one. Their variant label is <code>x8664v3_openblas64</code>.</p>
-  <p>The <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/variant-benchmark.md#how-the-wheels-were-built">report</a> has the fork commits, the patches, the variant metadata and the install command.</p>
+  <p class="muted">The <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/variant-benchmark.md#building-the-wheels-locally">report</a> has how the wheels are built, and the two workarounds the install command needs.</p>
 </section>
 
 <footer>
   <p id="host"></p>
-  <p>Each number in the chart is the mean of two processes on a host which other users were also using, so differences under about 10% are noise.</p>
   <p>The optical model is adapted from Terminal-Bench-Science (Apache 2.0). It has no resist or etch step and is not calibrated to a real process.</p>
 </footer>
 
@@ -457,8 +445,6 @@ document.getElementById("eig-pypi").textContent = ms(eig.pypi);
 document.getElementById("eig-shared").textContent = ms(eig.shared);
 document.getElementById("bench-note").textContent = `Total time, mean of ${bench.mkl_session.processes} processes. ${bench.host}, ${bench.python}, ${bench.date}.`;
 document.getElementById("host").textContent = `Measured with src/lithography.py --benchmark on ${bench.host}.`;
-
-
 
 // Copy buttons
 for (const button of document.querySelectorAll("[data-copy]")) {

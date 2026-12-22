@@ -119,7 +119,8 @@ started 9 threads.
 The index has no x86-64-v3 build, so the wheels were built here, from patched
 copies of the WheelNext forks (numpy `2.5.4-variants` at `4a086c132`, scipy
 `wheel-variants` at `a59cf7645`) in an Ubuntu 22.04 container for CPython 3.13.
-The wheels are not published. How they were built is described
+The wheels are not published, but they can be
+[built locally](#building-the-wheels-locally). How they were built is described
 [below](#how-the-wheels-were-built):
 
 | | PyPI wheels | `x8664v3_openblas64` wheels |
@@ -181,9 +182,7 @@ A run on 19 December 2026 gave 3323 ms against 1905 ms for the focus sweep
 
 Limits of this measurement:
 
-- Each column is one process with two runs per case, run one after the other
-  on a host other users were also using. Differences under about 10% are
-  noise.
+- Each column is one process with two runs per case, run one after the other.
 - scipy's OpenBLAS changes from 0.3.31 to 0.3.34 and from LP64 to ILP64 at the
   same time, so the result is not only the thread pool.
 - The repository tests and `--self-test` pass on the new wheels. scipy's ILP64
@@ -222,7 +221,7 @@ above. Each is the mean of two processes with `--repeat 2`, in milliseconds:
 - **Sources.** The WheelNext forks of numpy (branch `2.5.4-variants` at
   `4a086c132`) and scipy (branch `wheel-variants` at `a59cf7645`), with the two
   patches below. The versions were set to `2.5.4.post1` and `1.18.1.post1`.
-- **Environment.** An Ubuntu 22.04 container, CPython 3.13.
+- **Environment.** An Ubuntu 22.04 container with gcc 11, CPython 3.13.
 - **BLAS.** Both packages are built against `scipy-openblas64` 0.3.34.106.0,
   the 64-bit integer (ILP64) OpenBLAS which numpy also uses on PyPI. scipy is
   built ILP64 too, instead of its usual 32-bit OpenBLAS.
@@ -250,19 +249,62 @@ Two patches to the forks were needed:
    which needs the CPU level (finding 5 below). Removing the two `plugin-api`
    lines was enough.
 
-The build scripts are not in this repository yet.
+Both are in [`variants/patches/`](../variants/patches), together with the
+changes for the shared OpenBLAS and the new variant label.
+
+### Building the wheels locally
+
+[`variants/`](../variants) has what is needed to build the wheels on Linux
+x86-64. It needs conda, uv, git and unzip, and no root access:
+
+```sh
+variants/build.sh          # numpy and scipy
+variants/build.sh scipy    # one package
+```
+
+[`build.sh`](../variants/build.sh) does the following, and writes everything
+to `variants/work/`, which git ignores:
+
+1. Creates a conda environment with gcc, g++ and gfortran 11 from
+   [`environment.yml`](../variants/environment.yml). CPython 3.13 comes from
+   uv, and the Python build tools from pip.
+2. Clones the two forks at the commits above and applies
+   `variants/patches/<package>.patch`.
+3. Runs the fork's own `build-variants.sh` for the `x8664v3_openblas64`
+   variant, which builds the wheel and runs `auditwheel` on it.
+4. Sets the run path of each extension module which uses OpenBLAS to the
+   relative path of `scipy_openblas64/lib`.
+5. Copies the wheels to `variants/work/openblas64/wheels` and makes a local
+   variant index of them in `variants/work/openblas64/index`.
+
+The first run also downloads the compilers and the sources. `variants/work/`
+takes about 2 GB.
+
+The wheels in the table above were built by the same steps in an Ubuntu 22.04
+container, before the script used conda. The compiler release is the same
+(gcc 11), but conda's compilers target a newer glibc, so wheels built this way
+need glibc 2.38 or later.
+
+`BLAS=mkl variants/build.sh` builds an `x8664v3_mkl` variant by the same
+steps, in which numpy and scipy share one MKL from the `mkl` wheel. It is
+installed with `variants/mkl.toml` and `mkl==2026.3.0` in place of
+`scipy-openblas64`.
 
 ### Reproducing the result
 
-The result can't be reproduced from this repository yet, because it needs the
-`x8664v3_openblas64` wheels, which were built locally and are not published.
-The WheelNext index has `openblas` variants of numpy and scipy, but they bundle
-two OpenBLAS copies like PyPI's wheels, and the table above shows they are no
-faster.
+The result needs the `x8664v3_openblas64` wheels, which are not published, so
+they have to be built first, as above. The WheelNext index has `openblas`
+variants of numpy and scipy, but they bundle two OpenBLAS copies like PyPI's
+wheels, and the table above shows they are no faster.
 
-The wheels were installed from a local index with
-`uv pip install numpy==2.5.4.post1 scipy==1.18.1.post1 scipy-openblas64==0.3.34.106.0`
-and run with `src/lithography.py --benchmark`. Two workarounds were needed:
+```sh
+uv venv --no-config --python 3.13
+uv pip install --config-file variants/openblas64.toml numpy scipy scipy-openblas64
+.venv/bin/python src/lithography.py --benchmark
+```
+
+[`variants/openblas64.toml`](../variants/openblas64.toml) names the local
+index and turns on uv's wheel variant support. Two workarounds were needed:
 
 - numpy's variant metadata had to be changed before uv accepted the v3 build
   (finding 5 below).

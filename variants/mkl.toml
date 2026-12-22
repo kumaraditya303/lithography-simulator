@@ -1,0 +1,15 @@
+# Settings for uv to take NumPy and SciPy from the locally built
+# x8664v3_mkl variant wheels in variants/work/mkl/index (see
+# variants/build.sh), and everything else from PyPI.
+# Use with: --config-file variants/mkl.toml
+required-version = ">=0.13.16"
+preview-features = ["wheel-variants"]
+
+[[index]]
+name = "local-variants"
+url = "work/mkl/index"
+
+[[index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+default = true
