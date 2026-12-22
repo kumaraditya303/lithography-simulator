@@ -1,4 +1,4 @@
-"""Accuracy gates for comparisons of the shared NumPy and JAX kernels."""
+"""Accuracy gates for comparisons of the shared backend kernels."""
 
 import numpy as np
 import pytest
@@ -44,20 +44,24 @@ def test_accuracy_requires_all_images():
         bench.check_accuracy([np.ones((2, 2))], [])
 
 
-@pytest.fixture(params=["cpu", "cuda"])
-def device(request, monkeypatch):
-    pytest.importorskip("jax")
-    # Same physical field as the default 512-pixel benchmark, on a small grid.
+@pytest.fixture(params=[("jax", "cpu", False), ("jax", "cpu", True),
+                        ("jax", "cuda", True), ("torch", "cpu", False),
+                        ("torch", "cuda", False)])
+def execution(request, monkeypatch):
+    backend, device, jit = request.param
+    pytest.importorskip(backend)
     monkeypatch.setattr(bench, "DEFAULT_CONFIG", sim.OpticalConfig(pixel_size_nm=8.))
     try:
-        return sim.array_backend("jax", request.param)
+        xp, target = sim.array_backend(backend, device)
     except RuntimeError as error:
+        if device != "cuda":
+            raise
         pytest.skip(str(error))
+    return dict(xp=xp, device=target, jit=jit)
 
 
-@pytest.mark.parametrize("jit", [True, False])
-def test_benchmark_checks_identical_inputs_and_accurate_outputs(device, jit):
-    rows = bench.benchmark([64], 1, 1, *device, jit=jit)
+def test_benchmark_checks_identical_inputs_and_accurate_outputs(execution):
+    rows = bench.benchmark([64], 1, 1, **execution)
     assert len(rows) == 1
     row = rows[0]
     assert row["masks"] == len(sim.MASKS)
@@ -67,7 +71,7 @@ def test_benchmark_checks_identical_inputs_and_accurate_outputs(device, jit):
     assert row["scipy_ms"] > 0 and row["backend_resident_ms"] > 0
 
 
-def test_benchmark_does_not_report_speed_for_wrong_results(device, monkeypatch):
+def test_benchmark_does_not_report_speed_for_wrong_results(execution, monkeypatch):
     original = sim.propagate
 
     def corrupted(*args, **kwargs):
@@ -75,11 +79,11 @@ def test_benchmark_does_not_report_speed_for_wrong_results(device, monkeypatch):
 
     monkeypatch.setattr(sim, "propagate", corrupted)
     with pytest.raises(AssertionError):
-        bench.benchmark([64], 1, 1, *device, jit=True)
+        bench.benchmark([64], 1, 1, **execution)
 
 
-def test_focus_sweep_checks_independently_built_modes(device):
-    rows = bench.focus_sweep(64, (0., 60.), 1, 1, *device, jit=True)
+def test_focus_sweep_checks_independently_built_modes(execution):
+    rows = bench.focus_sweep(64, (0., 60.), 1, 1, **execution)
     assert len(rows) == 3
     for row in rows:
         assert row["within_tolerance"]

@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.16"
-# dependencies = ["numpy==2.5.4", "scipy==1.18.1"]
+# dependencies = ["numpy==2.5.4", "scipy==1.18.1", "array-api-compat==1.16.0"]
 # ///
 """Command line for the aerial-image simulator in simulator.py.
 
@@ -21,6 +21,8 @@ import platform
 import sys
 import sysconfig
 import time
+
+from array_api_compat import is_jax_namespace, is_torch_namespace
 
 import numpy as np
 import scipy
@@ -126,9 +128,13 @@ def describe_environment(*, xp=np, device=None, jit=False) -> dict:
 
     report["execution"] = {"backend": xp.__name__, "device": str(device or "cpu"),
                            "jit": jit}
-    if xp is not np:
+    if is_jax_namespace(xp):
         report["packages"]["jax"] = _describe_distribution("jax")
         report["packages"]["jaxlib"] = _describe_distribution("jaxlib")
+    elif is_torch_namespace(xp):
+        report["execution"]["backend"] = "torch"
+        report["packages"]["torch"] = _describe_distribution("torch")
+        report["packages"]["array-api-compat"] = _describe_distribution("array-api-compat")
     return report
 
 
@@ -348,9 +354,10 @@ def build_parser() -> argparse.ArgumentParser:
                          help="compare NumPy and the selected backend on identical modes")
     actions.add_argument("--focus-sweep", action="store_true",
                          help="compare a 16-focus sweep with independently built modes")
-    parser.add_argument("--backend", choices=("numpy", "jax"), default="numpy")
+    parser.add_argument("--backend", choices=("numpy", "jax", "torch"), default="numpy")
     parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
-    parser.add_argument("--no-jit", dest="jit", action="store_false")
+    parser.add_argument("--no-jit", dest="jit", action="store_false",
+                        help="disable JAX compilation; NumPy and PyTorch run eagerly")
     parser.add_argument("--sizes", type=_integer(3), nargs="+", default=[512, 1024],
                         help="grids for --compare-backends")
     parser.add_argument("--json", action="store_true", help="comparison results as JSON")
@@ -593,6 +600,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         xp, device = array_backend(args.backend, args.device)
+        args.jit = args.jit and is_jax_namespace(xp)
         execution = {} if xp is np else dict(xp=xp, device=device, jit=args.jit)
         if args.describe_environment:
             print(json.dumps(describe_environment(**execution), indent=2))

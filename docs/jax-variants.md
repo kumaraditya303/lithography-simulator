@@ -244,7 +244,7 @@ Whole images are compared at the tolerance of the existing tests
 | `null` variant | CPU | 2.2e-16 | 2.0e-16 |
 | `cu13` variant | RTX 2060 | 2.2e-16 | 2.7e-16 |
 
-[`tests/test_simulator_jax.py`](../tests/test_simulator_jax.py) passes in both
+[`tests/test_simulator_jax.py`](https://github.com/kumaraditya303/lithography-simulator/blob/2ddc8b9/tests/test_simulator_jax.py) passes in both
 environments (51 tests; the CUDA cases are skipped without a GPU). It
 covers odd and even grids, three focus values, zero and open masks, scaling,
 translation, jit against eager, modes built with JAX, and that results are

@@ -107,17 +107,17 @@ def test_rejects_pickled_mask(tmp_path):
     assert result.returncode == 2 and "allow_pickle" in result.stderr
 
 
-@pytest.mark.parametrize("jit", [True, False])
-def test_jax_uses_shared_cli_and_outputs(tmp_path, jit):
-    pytest.importorskip("jax")
+@pytest.mark.parametrize("backend, jit", [("jax", True), ("jax", False), ("torch", False)])
+def test_backend_uses_shared_cli_and_outputs(tmp_path, backend, jit):
+    pytest.importorskip(backend)
     output = tmp_path / "jax-run"
-    options = [] if jit else ["--no-jit"]
-    run(*SMALL, "--backend", "jax", "--device", "cpu", "--focus-nm", 0, 60,
+    options = ["--no-jit"] if backend == "jax" and not jit else []
+    run(*SMALL, "--backend", backend, "--device", "cpu", "--focus-nm", 0, 60,
         "--repeat", 2, "--output-dir", output, *options)
     environment = json.loads((output / "environment.json").read_text())
-    assert environment["execution"]["backend"] == "jax.numpy"
+    assert environment["execution"]["backend"] == ("jax.numpy" if backend == "jax" else "torch")
     assert environment["execution"]["jit"] is jit
-    assert "jax" in environment["packages"]
+    assert backend in environment["packages"]
     mask = np.load(output / "mask.npy")
     summary = json.loads((output / "summary.json").read_text())
     for entry in summary["results"]:
@@ -134,12 +134,13 @@ def test_jax_uses_shared_cli_and_outputs(tmp_path, jit):
         assert "mode_build" not in warm["phases"]
 
 
-def test_jax_comparison_cli():
-    pytest.importorskip("jax")
-    result = run("--backend", "jax", "--compare-backends", "--sizes", 512,
+@pytest.mark.parametrize("backend", ["jax", "torch"])
+def test_backend_comparison_cli(backend):
+    pytest.importorskip(backend)
+    result = run("--backend", backend, "--compare-backends", "--sizes", 512,
                  "--repeat", 1, "--json")
     report = json.loads(result.stdout)
-    assert report["environment"]["execution"]["backend"] == "jax.numpy"
+    assert report["environment"]["execution"]["backend"] == ("jax.numpy" if backend == "jax" else "torch")
     row, = report["rows"]
     assert row["accuracy_rtol"] == 1e-14 and row["within_tolerance"]
     assert row["backend_resident_ms"] > 0

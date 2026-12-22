@@ -9,7 +9,8 @@ import time
 
 import numpy as np
 import simulator as sim
-from simulator import DEFAULT_CONFIG, MASKS, PhaseTimer, make_mask
+from simulator import (DEFAULT_CONFIG, MASKS, PhaseTimer, make_mask,
+                       asarray, to_numpy, synchronize)
 
 TOLERANCE = {"rtol": 1e-14, "atol": 1e-15}
 
@@ -32,7 +33,7 @@ def check_accuracy(images, references, previous=None) -> dict:
         raise AssertionError("accuracy comparison requires the same nonzero image count")
     differences = []
     for image, reference in zip(images, references, strict=True):
-        image, reference = np.asarray(image), np.asarray(reference)
+        image, reference = to_numpy(image), to_numpy(reference)
         if image.dtype != np.float64 or reference.dtype != np.float64:
             raise AssertionError("performance comparisons require float64 images")
         if not (np.all(np.isfinite(image)) and np.all(np.isfinite(reference))):
@@ -53,17 +54,10 @@ def check_accuracy(images, references, previous=None) -> dict:
 
 
 
-def synchronize(array):
-    """Wait for asynchronous arrays without importing a particular backend."""
-    if hasattr(array, "block_until_ready"):
-        array.block_until_ready()
-    return array
-
-
 def _transfer(arrays, xp, device):
-    placed = [synchronize(xp.asarray(array, device=device)) for array in arrays]
+    placed = [synchronize(asarray(array, xp=xp, device=device)) for array in arrays]
     for actual, expected in zip(placed, arrays, strict=True):
-        np.testing.assert_array_equal(np.asarray(actual), expected, strict=True)
+        np.testing.assert_array_equal(to_numpy(actual), expected, strict=True)
     return placed
 
 
@@ -74,10 +68,10 @@ def _images(masks, values, modes, *, xp=np, device=None, jit=False,
     start = time.perf_counter()
     for mask in masks:
         if round_trip:
-            mask = xp.asarray(mask, device=device)
+            mask = asarray(mask, xp=xp, device=device)
         image = synchronize(sim.propagate(mask, values, modes, xp=xp, jit=jit,
                                          fft_workers=fft_workers, timer=timer))
-        images.append(np.asarray(image) if round_trip else image)
+        images.append(to_numpy(image) if round_trip else image)
     elapsed = (time.perf_counter() - start) / len(masks)
     return images, elapsed, timer.seconds.get("fft", 0.) / len(masks)
 
@@ -86,7 +80,7 @@ def _median_ms(samples):
     return 1000 * float(np.median(samples))
 
 
-def benchmark(sizes, repeat, fft_workers, xp, device=None, jit=True):
+def benchmark(sizes, repeat, fft_workers, xp, device=None, jit=False):
     """Compare propagation with exactly equal masks and precomputed modes."""
     rows = []
     for size in sizes:
@@ -104,15 +98,15 @@ def benchmark(sizes, repeat, fft_workers, xp, device=None, jit=True):
             ffts.append(fft)
 
         start = time.perf_counter()
-        placed_values, placed_modes = (xp.asarray(a, device=device) for a in (values, modes))
-        first = np.asarray(synchronize(sim.propagate(
-            xp.asarray(masks[0], device=device), placed_values, placed_modes,
+        placed_values, placed_modes = (asarray(a, xp=xp, device=device) for a in (values, modes))
+        first = to_numpy(synchronize(sim.propagate(
+            asarray(masks[0], xp=xp, device=device), placed_values, placed_modes,
             xp=xp, jit=jit, fft_workers=fft_workers)))
         first_time = time.perf_counter() - start
         accuracy = check_accuracy([first], references[:1])
         # Transfer verification and output checking are outside the timed loops.
         for actual, expected in zip((placed_values, placed_modes), (values, modes)):
-            np.testing.assert_array_equal(np.asarray(actual), expected, strict=True)
+            np.testing.assert_array_equal(to_numpy(actual), expected, strict=True)
         placed_masks = _transfer(masks, xp, device)
         resident, round_trip = [], []
         for _ in range(repeat):
@@ -132,7 +126,7 @@ def benchmark(sizes, repeat, fft_workers, xp, device=None, jit=True):
     return rows
 
 
-def focus_sweep(size, focuses, repeat, fft_workers, xp, device=None, jit=True):
+def focus_sweep(size, focuses, repeat, fft_workers, xp, device=None, jit=False):
     """Compare host, hybrid, and device execution using one sweep body."""
     configs = [replace(DEFAULT_CONFIG, defocus_nm=focus) for focus in focuses]
     mask = make_mask("line-space", size, DEFAULT_CONFIG.pixel_size_nm, 128., 64.)
@@ -151,10 +145,10 @@ def focus_sweep(size, focuses, repeat, fft_workers, xp, device=None, jit=True):
                 values, modes = sim.coherent_modes(
                     size, config, xp=mode_xp, device=None if mode_xp is np else device,
                     jit=jit if mode_xp is not np else False)
-                values, modes = (synchronize(image_xp.asarray(
-                    a, device=None if image_xp is np else device)) for a in (values, modes))
+                values, modes = (synchronize(asarray(
+                    a, xp=image_xp, device=None if image_xp is np else device)) for a in (values, modes))
                 setup += time.perf_counter() - before_modes
-                images.append(np.asarray(sim.propagate(
+                images.append(to_numpy(sim.propagate(
                     mask if image_xp is np else placed_mask, values, modes,
                     xp=image_xp, jit=jit if image_xp is not np else False,
                     fft_workers=fft_workers)))

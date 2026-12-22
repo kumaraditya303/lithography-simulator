@@ -23,6 +23,8 @@ def cold_caches():
 
 @pytest.fixture(params=[
     pytest.param(("numpy", "cpu", False), id="numpy"),
+    pytest.param(("torch", "cpu", False), id="torch-cpu"),
+    pytest.param(("torch", "cuda", False), id="torch-cuda"),
     pytest.param(("jax", "cpu", False), id="jax-cpu-eager"),
     pytest.param(("jax", "cpu", True), id="jax-cpu-jit"),
     pytest.param(("jax", "cuda", False), id="jax-cuda-eager"),
@@ -30,8 +32,8 @@ def cold_caches():
 ])
 def execution(request):
     backend, device, jit = request.param
-    if backend == "jax":
-        pytest.importorskip("jax")
+    if backend != "numpy":
+        pytest.importorskip(backend)
     try:
         xp, target = sim.array_backend(backend, device)
     except RuntimeError as error:

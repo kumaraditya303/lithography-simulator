@@ -42,10 +42,10 @@ were built.
 
 ## Run it
 
-On the `jax-xp` branch, NumPy and JAX share the optical kernels in
-`src/simulator.py`, selected through one CLI with `--backend numpy|jax`.
-The separate JAX scripts have been removed. A small eigensolver wrapper supports
-JAX without a patched SciPy build. See [running and testing the shared implementation](docs/jax-xp.md);
+On the `jax-xp` branch, NumPy, JAX, and PyTorch share the optical kernels in
+`src/simulator.py`, selected through one CLI with `--backend numpy|jax|torch`.
+The separate JAX and PyTorch scripts have been removed. A small eigensolver wrapper supports
+JAX and PyTorch without a patched SciPy build. See [running and testing the shared implementation](docs/jax-xp.md);
 the benchmark accuracy checks use `rtol=1e-14`.
 The original NumPy-only simulator and CLI are preserved in
 [`tests/reference_impl/`](tests/reference_impl/) for independent accuracy tests.

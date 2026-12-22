@@ -1,5 +1,10 @@
 # PyTorch
 
+This is the historical report for the separate PyTorch implementation at
+`3971ccf`. On `jax-xp`, all backends now use `src/simulator.py` and the single
+`src/lithography.py` CLI with `--backend torch`. Use [the current instructions](jax-xp.md)
+for this branch; the commands and measurements below describe the earlier code.
+
 With the same coherent modes and masks, how do SciPy, PyTorch on the CPU and
 PyTorch on a GPU compare? The `torch` wheels are the ones from the package
 indexes named on [pytorch.org](https://pytorch.org/get-started/locally/).
@@ -65,11 +70,11 @@ The timings below are from the two environments made with `uv pip install`.
 
 ## What was added
 
-- [`src/simulator_torch.py`](../src/simulator_torch.py) is the propagation
+- [`src/simulator_torch.py`](https://github.com/kumaraditya303/lithography-simulator/blob/3971ccf/src/simulator_torch.py) is the propagation
   step written with PyTorch: filter the mask with each coherent mode and add
   up the intensities. It uses float64 and complex128. Nothing is compiled. It
   transforms one mode at a time, as the SciPy code does.
-- [`src/lithography_torch.py`](../src/lithography_torch.py) is a second
+- [`src/lithography_torch.py`](https://github.com/kumaraditya303/lithography-simulator/blob/3971ccf/src/lithography_torch.py) is a second
   script, with `torch==2.16.0` added to the pins of `lithography.py`.
   [`lithography.py`](../src/lithography.py) is unchanged and does not import
   PyTorch.
@@ -93,7 +98,7 @@ Whole images are compared at the tolerance of the existing tests
 | `2.16.0+cpu` | CPU | 4.4e-16 | 6.6e-16 |
 | `2.16.0+cu134` | RTX 2060 | 2.8e-16 | 2.7e-16 |
 
-[`tests/test_simulator_torch.py`](../tests/test_simulator_torch.py) passes in
+[`tests/test_simulator_torch.py`](https://github.com/kumaraditya303/lithography-simulator/blob/3971ccf/tests/test_simulator_torch.py) passes in
 both environments: 37 tests with the CUDA build, and 21 with the CPU build,
 where the 16 CUDA cases are skipped. It covers the same cases as the JAX
 tests, without the jit and eager pair, since nothing is compiled.
