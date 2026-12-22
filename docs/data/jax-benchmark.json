@@ -1,0 +1,750 @@
+{
+  "note": "Recorded results of `src/lithography_jax.py`, as reported in docs/jax-variants.md. Times are in milliseconds. The machine and its GPUs are shared with other users' jobs.",
+  "date": "2026-12-22",
+  "host": "AMD Ryzen Threadripper 3970X (32 cores, 64 threads, AVX2), Linux 6.8; two GeForce RTX 2060 (6 GiB, SM 7.5), NVIDIA driver 615.71.10 (CUDA 13.4)",
+  "python": "CPython 3.13.18",
+  "packages": {
+    "numpy": "2.5.4",
+    "scipy": "1.18.1",
+    "source": "PyPI wheels, ordinary (no wheel variants)"
+  },
+  "settings": {
+    "CUDA_VISIBLE_DEVICES": "1",
+    "XLA_PYTHON_CLIENT_PREALLOCATE": "false",
+    "precision": "float64 and complex128",
+    "scipy_fft_workers": 1,
+    "jit": true
+  },
+  "environments": {
+    "cpu": {
+      "requirement": "jax==0.12.2",
+      "device": "CPU",
+      "versions": {
+        "jax": "0.12.2",
+        "jaxlib": "0.12.2"
+      },
+      "x64_enabled": true
+    },
+    "cuda12": {
+      "requirement": "jax[cuda12]==0.12.2",
+      "device": "GeForce RTX 2060",
+      "versions": {
+        "jax": "0.12.2",
+        "jaxlib": "0.12.2",
+        "jax-cuda12-plugin": "0.12.2"
+      },
+      "x64_enabled": true
+    },
+    "cuda13": {
+      "requirement": "jax[cuda13]==0.12.2",
+      "device": "GeForce RTX 2060",
+      "versions": {
+        "jax": "0.12.2",
+        "jaxlib": "0.12.2",
+        "jax-cuda13-plugin": "0.12.2"
+      },
+      "x64_enabled": true
+    }
+  },
+  "per_image": {
+    "note": "`--benchmark`: per image, median of 5 passes over four masks through the same 24 modes. `jax` keeps inputs and result on the device; `jax_with_copies` copies each mask in and each image out; `jax_first_image` is one image including copies and compilation; `modes_setup` is building the modes once on the CPU and is not part of the other columns. Three rounds, the environments taken in turn.",
+    "runs": [
+      {
+        "environment": "cpu",
+        "round": 1,
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 133.5,
+            "scipy_fft": 51.8,
+            "jax": 36.8,
+            "jax_with_copies": 37.4,
+            "jax_first_image": 137.6,
+            "modes_setup": 111.8,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 1.9510439291017984e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 627.1,
+            "scipy_fft": 248.4,
+            "jax": 197.4,
+            "jax_with_copies": 195.9,
+            "jax_first_image": 264.6,
+            "modes_setup": 463.2,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.553699203722448e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cpu",
+        "round": 2,
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 133.4,
+            "scipy_fft": 50.9,
+            "jax": 37.0,
+            "jax_with_copies": 37.8,
+            "jax_first_image": 141.9,
+            "modes_setup": 101.9,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 1.9510439291017984e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 612.7,
+            "scipy_fft": 252.4,
+            "jax": 200.8,
+            "jax_with_copies": 201.2,
+            "jax_first_image": 267.8,
+            "modes_setup": 484.5,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.553699203722448e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cpu",
+        "round": 3,
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 134.8,
+            "scipy_fft": 51.8,
+            "jax": 36.8,
+            "jax_with_copies": 37.2,
+            "jax_first_image": 147.7,
+            "modes_setup": 101.3,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 1.9510439291017984e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 613.5,
+            "scipy_fft": 249.0,
+            "jax": 197.5,
+            "jax_with_copies": 198.6,
+            "jax_first_image": 269.5,
+            "modes_setup": 477.3,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.553699203722448e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda12",
+        "round": 1,
+        "gpu_before_run": {
+          "memory_used": "1 MiB",
+          "utilization": "0 %"
+        },
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 131.9,
+            "scipy_fft": 50.0,
+            "jax": 11.8,
+            "jax_with_copies": 13.6,
+            "jax_first_image": 195.0,
+            "modes_setup": 110.4,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.9579980104740702e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 616.0,
+            "scipy_fft": 253.5,
+            "jax": 39.3,
+            "jax_with_copies": 44.6,
+            "jax_first_image": 166.4,
+            "modes_setup": 654.2,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 2.6816687188162056e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda12",
+        "round": 2,
+        "gpu_before_run": {
+          "memory_used": "1 MiB",
+          "utilization": "0 %"
+        },
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 132.1,
+            "scipy_fft": 50.4,
+            "jax": 12.0,
+            "jax_with_copies": 13.7,
+            "jax_first_image": 193.4,
+            "modes_setup": 112.1,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.9579980104740702e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 613.7,
+            "scipy_fft": 252.4,
+            "jax": 39.5,
+            "jax_with_copies": 44.7,
+            "jax_first_image": 144.6,
+            "modes_setup": 426.2,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 2.6816687188162056e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda12",
+        "round": 3,
+        "gpu_before_run": {
+          "memory_used": "1 MiB",
+          "utilization": "0 %"
+        },
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 133.4,
+            "scipy_fft": 50.4,
+            "jax": 11.8,
+            "jax_with_copies": 13.6,
+            "jax_first_image": 196.9,
+            "modes_setup": 115.6,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.9579980104740702e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 609.3,
+            "scipy_fft": 247.8,
+            "jax": 39.3,
+            "jax_with_copies": 44.7,
+            "jax_first_image": 162.0,
+            "modes_setup": 478.3,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 2.6816687188162056e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda13",
+        "round": 1,
+        "gpu_before_run": {
+          "memory_used": "1 MiB",
+          "utilization": "93 %"
+        },
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 132.3,
+            "scipy_fft": 50.3,
+            "jax": 13.1,
+            "jax_with_copies": 13.6,
+            "jax_first_image": 187.5,
+            "modes_setup": 115.1,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.9579980104740702e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 615.3,
+            "scipy_fft": 250.9,
+            "jax": 39.0,
+            "jax_with_copies": 44.4,
+            "jax_first_image": 174.9,
+            "modes_setup": 493.2,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 2.6816687188162056e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda13",
+        "round": 2,
+        "gpu_before_run": {
+          "memory_used": "1 MiB",
+          "utilization": "79 %"
+        },
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 131.4,
+            "scipy_fft": 49.4,
+            "jax": 11.8,
+            "jax_with_copies": 13.5,
+            "jax_first_image": 154.8,
+            "modes_setup": 111.8,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.9579980104740702e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 613.6,
+            "scipy_fft": 250.3,
+            "jax": 39.1,
+            "jax_with_copies": 44.2,
+            "jax_first_image": 170.5,
+            "modes_setup": 773.3,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 2.6816687188162056e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda13",
+        "round": 3,
+        "gpu_before_run": {
+          "memory_used": "1 MiB",
+          "utilization": "63 %"
+        },
+        "rows": [
+          {
+            "size": 512,
+            "scipy": 131.8,
+            "scipy_fft": 50.2,
+            "jax": 12.3,
+            "jax_with_copies": 13.8,
+            "jax_first_image": 187.9,
+            "modes_setup": 109.9,
+            "max_abs_error": 1.6653345369377348e-16,
+            "relative_l2_error": 1.9579980104740702e-16,
+            "within_tolerance": true
+          },
+          {
+            "size": 1024,
+            "scipy": 616.8,
+            "scipy_fft": 254.1,
+            "jax": 39.1,
+            "jax_with_copies": 44.4,
+            "jax_first_image": 170.7,
+            "modes_setup": 392.4,
+            "max_abs_error": 2.220446049250313e-16,
+            "relative_l2_error": 2.6816687188162056e-16,
+            "within_tolerance": true
+          }
+        ]
+      }
+    ]
+  },
+  "focus_sweep": {
+    "note": "`--focus-sweep`: 16 focus values at 512 px, new modes for every focus value. `sweep` is the median of 5 sweeps after the first, `first_sweep` includes compilation for JAX, `modes` is the part of a sweep spent building modes. GPU load was not recorded for these runs.",
+    "runs": [
+      {
+        "environment": "cpu",
+        "run": 1,
+        "rows": [
+          {
+            "pipeline": "SciPy modes, SciPy propagation",
+            "first_sweep": 3365.8,
+            "sweep": 3284.0,
+            "sweep_min": 3180.3,
+            "sweep_max": 3338.2,
+            "modes": 1489.5,
+            "max_abs_error": 0.0,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "SciPy modes, JAX propagation",
+            "first_sweep": 2711.3,
+            "sweep": 2588.9,
+            "sweep_min": 2479.1,
+            "sweep_max": 2628.1,
+            "modes": 1883.2,
+            "max_abs_error": 2.7755575615628914e-16,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "JAX modes, JAX propagation",
+            "first_sweep": 1172.6,
+            "sweep": 903.2,
+            "sweep_min": 897.6,
+            "sweep_max": 931.5,
+            "modes": 310.8,
+            "max_abs_error": 5.551115123125783e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cpu",
+        "run": 2,
+        "rows": [
+          {
+            "pipeline": "SciPy modes, SciPy propagation",
+            "first_sweep": 3466.7,
+            "sweep": 3306.9,
+            "sweep_min": 3105.6,
+            "sweep_max": 4636.9,
+            "modes": 1508.6,
+            "max_abs_error": 0.0,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "SciPy modes, JAX propagation",
+            "first_sweep": 2681.7,
+            "sweep": 2526.3,
+            "sweep_min": 2514.1,
+            "sweep_max": 2569.8,
+            "modes": 1837.4,
+            "max_abs_error": 2.7755575615628914e-16,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "JAX modes, JAX propagation",
+            "first_sweep": 1179.4,
+            "sweep": 909.4,
+            "sweep_min": 904.2,
+            "sweep_max": 943.1,
+            "modes": 311.4,
+            "max_abs_error": 5.551115123125783e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda12",
+        "run": 1,
+        "rows": [
+          {
+            "pipeline": "SciPy modes, SciPy propagation",
+            "first_sweep": 3308.5,
+            "sweep": 3198.9,
+            "sweep_min": 3101.9,
+            "sweep_max": 3607.8,
+            "modes": 1402.0,
+            "max_abs_error": 0.0,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "SciPy modes, JAX propagation",
+            "first_sweep": 2677.6,
+            "sweep": 2568.6,
+            "sweep_min": 2511.5,
+            "sweep_max": 4330.0,
+            "modes": 2313.0,
+            "max_abs_error": 2.7755575615628914e-16,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "JAX modes, JAX propagation",
+            "first_sweep": 893.1,
+            "sweep": 451.0,
+            "sweep_min": 433.5,
+            "sweep_max": 453.8,
+            "modes": 231.9,
+            "max_abs_error": 6.661338147750939e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda12",
+        "run": 2,
+        "rows": [
+          {
+            "pipeline": "SciPy modes, SciPy propagation",
+            "first_sweep": 3524.0,
+            "sweep": 3274.1,
+            "sweep_min": 3213.2,
+            "sweep_max": 3352.7,
+            "modes": 1544.8,
+            "max_abs_error": 0.0,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "SciPy modes, JAX propagation",
+            "first_sweep": 2582.4,
+            "sweep": 2554.8,
+            "sweep_min": 2508.0,
+            "sweep_max": 2672.4,
+            "modes": 2305.8,
+            "max_abs_error": 2.7755575615628914e-16,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "JAX modes, JAX propagation",
+            "first_sweep": 911.2,
+            "sweep": 450.2,
+            "sweep_min": 439.5,
+            "sweep_max": 459.3,
+            "modes": 234.8,
+            "max_abs_error": 6.661338147750939e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda13",
+        "run": 1,
+        "rows": [
+          {
+            "pipeline": "SciPy modes, SciPy propagation",
+            "first_sweep": 4492.2,
+            "sweep": 3320.2,
+            "sweep_min": 3148.4,
+            "sweep_max": 3337.2,
+            "modes": 1502.1,
+            "max_abs_error": 0.0,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "SciPy modes, JAX propagation",
+            "first_sweep": 2660.2,
+            "sweep": 2528.8,
+            "sweep_min": 2505.0,
+            "sweep_max": 2630.7,
+            "modes": 2269.5,
+            "max_abs_error": 2.7755575615628914e-16,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "JAX modes, JAX propagation",
+            "first_sweep": 906.4,
+            "sweep": 455.4,
+            "sweep_min": 434.5,
+            "sweep_max": 456.3,
+            "modes": 235.2,
+            "max_abs_error": 5.551115123125783e-16,
+            "within_tolerance": true
+          }
+        ]
+      },
+      {
+        "environment": "cuda13",
+        "run": 2,
+        "rows": [
+          {
+            "pipeline": "SciPy modes, SciPy propagation",
+            "first_sweep": 3318.0,
+            "sweep": 3369.2,
+            "sweep_min": 3116.9,
+            "sweep_max": 4703.7,
+            "modes": 1491.8,
+            "max_abs_error": 0.0,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "SciPy modes, JAX propagation",
+            "first_sweep": 2600.2,
+            "sweep": 2528.8,
+            "sweep_min": 2504.3,
+            "sweep_max": 2565.2,
+            "modes": 2276.6,
+            "max_abs_error": 2.7755575615628914e-16,
+            "within_tolerance": true
+          },
+          {
+            "pipeline": "JAX modes, JAX propagation",
+            "first_sweep": 873.9,
+            "sweep": 457.5,
+            "sweep_min": 438.2,
+            "sweep_max": 458.3,
+            "modes": 236.1,
+            "max_abs_error": 5.551115123125783e-16,
+            "within_tolerance": true
+          }
+        ]
+      }
+    ]
+  },
+  "busy_cores": {
+    "note": "Warm propagation of one mask in the jax==0.12.2 environment, median of 5. `busy_cores` is CPU time divided by wall time. Measured with a one-off script that is not in the repository. SciPy is slower here than under `per_image`; JAX had already run in this process.",
+    "runs": [
+      {
+        "cpus": 64,
+        "label": "all 64 CPUs",
+        "rows": [
+          {
+            "size": 512,
+            "backend": "jax",
+            "ms": 37.1,
+            "busy_cores": 15.18
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 1,
+            "ms": 179.3,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 2,
+            "ms": 181.4,
+            "busy_cores": 1.14
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 4,
+            "ms": 163.4,
+            "busy_cores": 1.37
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 8,
+            "ms": 156.2,
+            "busy_cores": 1.6
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 16,
+            "ms": 155.3,
+            "busy_cores": 2.15
+          },
+          {
+            "size": 1024,
+            "backend": "jax",
+            "ms": 198.5,
+            "busy_cores": 17.64
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 1,
+            "ms": 803.0,
+            "busy_cores": 1.01
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 2,
+            "ms": 779.3,
+            "busy_cores": 1.16
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 4,
+            "ms": 682.9,
+            "busy_cores": 1.42
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 8,
+            "ms": 640.6,
+            "busy_cores": 1.61
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 16,
+            "ms": 627.9,
+            "busy_cores": 1.81
+          }
+        ]
+      },
+      {
+        "cpus": 1,
+        "label": "pinned to one CPU with taskset -c 8",
+        "rows": [
+          {
+            "size": 512,
+            "backend": "jax",
+            "ms": 49.2,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 1,
+            "ms": 177.9,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 2,
+            "ms": 176.0,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 4,
+            "ms": 176.0,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 8,
+            "ms": 175.9,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 512,
+            "backend": "scipy",
+            "fft_workers": 16,
+            "ms": 176.0,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 1024,
+            "backend": "jax",
+            "ms": 374.3,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 1,
+            "ms": 786.0,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 2,
+            "ms": 785.8,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 4,
+            "ms": 786.2,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 8,
+            "ms": 785.4,
+            "busy_cores": 1.0
+          },
+          {
+            "size": 1024,
+            "backend": "scipy",
+            "fft_workers": 16,
+            "ms": 785.9,
+            "busy_cores": 1.0
+          }
+        ]
+      }
+    ]
+  }
+}
