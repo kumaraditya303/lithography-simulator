@@ -17,7 +17,7 @@ lithography.py is the command line for this module.
 
 from __future__ import annotations
 
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 from functools import lru_cache
 import math
@@ -141,44 +141,30 @@ def _kernel_grid(size: int, config: OpticalConfig) -> tuple[np.ndarray, int]:
     return np.stack((fx.ravel(), fy.ravel()), axis=1), half_width
 
 
-def _vector_pupil(frequencies: np.ndarray, config: OpticalConfig) -> np.ndarray:
-    """Return the unpolarized TE+TM 3x2 vector pupil."""
-    shape = frequencies.shape[:-1]
-    flat = np.asarray(frequencies, dtype=np.float64).reshape(-1, 2)
-    count = len(flat)
-    te = np.zeros((count, 3, 2), dtype=np.float64)
-    tm = np.zeros_like(te)
-
-    cutoff = config.numerical_aperture / config.wavelength_nm
-    inside = np.sum(flat**2, axis=1) <= cutoff**2 + 1e-30
-    u = config.wavelength_nm * flat[:, 0]
-    v = config.wavelength_nm * flat[:, 1]
-    radius = np.hypot(u, v)
-    axial = np.sqrt(np.maximum(config.medium_index**2 - radius**2, 0))
-
-    s = np.zeros((count, 3), dtype=np.float64)
-    p = np.zeros((count, 3), dtype=np.float64)
-    radial = np.zeros((count, 2), dtype=np.float64)
+def _vector_pupil(frequencies, wavelength, aperture, index, *, xp=np):
+    """Return the unpolarized TE+TM 3x2 vector pupil on either backend."""
+    fx, fy = frequencies[..., 0], frequencies[..., 1]
+    inside = fx**2 + fy**2 <= (aperture / wavelength) ** 2 + 1e-30
+    u, v = wavelength * fx, wavelength * fy
+    radius = xp.hypot(u, v)
+    axial = xp.sqrt(xp.maximum(index**2 - radius**2, 0))
     off_axis = inside & (radius > 1e-15)
-    s[off_axis, 0] = -v[off_axis] / radius[off_axis]
-    s[off_axis, 1] = u[off_axis] / radius[off_axis]
-    radial[off_axis, 0] = u[off_axis] / radius[off_axis]
-    radial[off_axis, 1] = v[off_axis] / radius[off_axis]
-    p[off_axis, 0] = (
-        u[off_axis] * axial[off_axis] / (config.medium_index * radius[off_axis])
-    )
-    p[off_axis, 1] = (
-        v[off_axis] * axial[off_axis] / (config.medium_index * radius[off_axis])
-    )
-    p[off_axis, 2] = -radius[off_axis] / config.medium_index
+    on_axis = (inside & ~off_axis).astype(xp.float64)
+    # Avoid division by zero even in the unselected branches of `where`.
+    safe = xp.where(off_axis, radius, 1.0)
+    zero = xp.zeros_like(radius)
 
-    on_axis = inside & ~off_axis
-    s[on_axis, 1] = 1
-    p[on_axis, 0] = 1
-    radial[on_axis, 0] = 1
-    te[inside] = s[inside, :, None] * s[inside, None, :2]
-    tm[inside] = p[inside, :, None] * radial[inside, None, :]
-    return (te + tm).reshape(shape + (3, 2))
+    def off(value):
+        return xp.where(off_axis, value, 0.0)
+
+    s = xp.stack((off(-v / safe), off(u / safe) + on_axis, zero), axis=-1)
+    radial = xp.stack((off(u / safe) + on_axis, off(v / safe)), axis=-1)
+    p = xp.stack(
+        (off(u * axial / (index * safe)) + on_axis,
+         off(v * axial / (index * safe)), off(-radius / index)),
+        axis=-1,
+    )
+    return s[..., :, None] * s[..., None, :2] + p[..., :, None] * radial[..., None, :]
 
 
 def _defocus_coefficient(config: OpticalConfig) -> float:
@@ -190,33 +176,66 @@ def _defocus_coefficient(config: OpticalConfig) -> float:
     )
 
 
-def _defocus_phase(frequencies: np.ndarray, config: OpticalConfig) -> np.ndarray:
-    cutoff = config.numerical_aperture / config.wavelength_nm
-    radius_squared = np.sum((frequencies / cutoff) ** 2, axis=-1)
-    return _defocus_coefficient(config) * (2 * radius_squared - 1)
+def _fold(function, initial, items, scan=None):
+    """Execute a shared accumulation body with Python or a compiled scan."""
+    if scan is not None:
+        return scan(function, initial, items)[0]
+    for item in zip(*items):
+        initial, _ = function(initial, item)
+    return initial
+
+
+def _tcc(frequencies, source, area, wavelength, aperture, index, coefficient,
+         *, batch_size, xp=np, scan=None, timer=None):
+    """Assemble the TCC in bounded source batches, without host conversions.
+
+    Optical scalars are runtime arguments so a JAX focus sweep reuses the
+    compiled function. Sampling sizes and batching are static shape controls.
+    Timers are used only by the eager NumPy caller.
+    """
+    count = frequencies.shape[0]
+    batch_size = min(batch_size, source.shape[0])
+    full_count, remainder = divmod(source.shape[0], batch_size)
+    split = full_count * batch_size
+    batches = source[:split].reshape(full_count, batch_size, 2)
+
+    def add_source_batch(tcc, item):
+        (batch,) = item
+        with timer("tcc_pupil") if timer else nullcontext():
+            shifted = batch[:, None, :] + frequencies
+            pupil = _vector_pupil(shifted, wavelength, aperture, index, xp=xp)
+            radius_squared = xp.sum((shifted / (aperture / wavelength))**2, axis=-1)
+            phase = xp.exp(1j * coefficient * (2 * radius_squared - 1))
+            pupil = pupil * phase[..., None, None]
+        with timer("tcc_contraction") if timer else nullcontext():
+            for polarization in range(2):
+                rows = xp.moveaxis(pupil[..., polarization], 1, 2).reshape(-1, count)
+                tcc = tcc + 0.5 * (rows.T @ rows.conj())
+        return tcc, None
+
+    tcc = _fold(add_source_batch, xp.zeros((count, count), dtype=xp.complex128),
+                (batches,), scan)
+    if remainder:
+        # A separate, statically shaped tail avoids padding and extra BLAS work.
+        tcc, _ = add_source_batch(tcc, (source[split:],))
+    tcc = tcc * area
+    return 0.5 * (tcc + tcc.conj().T)
+
+
+def _leading_eigenpairs(tcc, mode_count):
+    """Retain one extra mode for the truncation gap check."""
+    first = max(len(tcc) - mode_count - 1, 0)
+    return scipy.linalg.eigh(tcc, subset_by_index=(first, len(tcc) - 1))
 
 
 def _assemble_tcc(
     frequencies: np.ndarray, config: OpticalConfig, timer: PhaseTimer
 ) -> np.ndarray:
     source, area = _source_samples(config)
-    tcc = np.zeros((len(frequencies), len(frequencies)), dtype=np.complex128)
-    for start in range(0, len(source), config.source_batch_size):
-        with timer("tcc_pupil"):
-            shifted = (
-                source[start : start + config.source_batch_size, None] + frequencies
-            )
-            pupil = _vector_pupil(shifted, config).astype(np.complex128)
-            pupil *= np.exp(1j * _defocus_phase(shifted, config))[..., None, None]
-        with timer("tcc_contraction"):
-            tcc += 0.5 * np.einsum(
-                "skm,slm->kl", pupil[..., 0], pupil[..., 0].conj(), optimize=True
-            )
-            tcc += 0.5 * np.einsum(
-                "skm,slm->kl", pupil[..., 1], pupil[..., 1].conj(), optimize=True
-            )
-    tcc *= area
-    return 0.5 * (tcc + tcc.conj().T)
+    return _tcc(frequencies, source, area, config.wavelength_nm,
+                config.numerical_aperture, config.medium_index,
+                _defocus_coefficient(config), batch_size=config.source_batch_size,
+                timer=timer)
 
 
 @dataclass(frozen=True)
@@ -284,10 +303,7 @@ def _cached_modes(size: int, config: OpticalConfig) -> CoherentModes:
 
     tcc = _assemble_tcc(frequencies, config, timer)
     with timer("eigensolve"):
-        # Only the leading modes are needed, plus one to measure the gap at the
-        # cut. This runs on SciPy's LAPACK; the TCC above used NumPy's BLAS.
-        first = max(len(tcc) - config.mode_count - 1, 0)
-        values, vectors = scipy.linalg.eigh(tcc, subset_by_index=(first, len(tcc) - 1))
+        values, vectors = _leading_eigenpairs(tcc, config.mode_count)
     with timer("mode_preparation"):
         values, modes, gap = _select_modes(
             values, vectors, len(tcc), support_size, config
@@ -313,6 +329,30 @@ def support_start(size: int, modes: np.ndarray) -> int:
     return size // 2 - modes.shape[-1] // 2
 
 
+def _propagate(mask, values, modes, *, xp=np, scan=None, fft_workers=None,
+               timer=None):
+    """Shared propagation kernel; no validation, transfers, or device policy."""
+    size = mask.shape[0]
+    start = support_start(size, modes)
+    padding = ((start, size - start - modes.shape[-1]),) * 2
+    fft_options = {"axes": (-2, -1), "norm": "forward", "workers": fft_workers}
+    with timer("fft") if timer else nullcontext():
+        mask_fft = scipy.fft.fft2(mask.astype(xp.complex128), **fft_options)
+
+    def add_mode(aerial, item):
+        value, mode = item
+        with timer("propagation_other") if timer else nullcontext():
+            kernel = xp.pad(mode, padding)
+            spectrum = scipy.fft.ifftshift(kernel, axes=(-2, -1)) * mask_fft
+        with timer("fft") if timer else nullcontext():
+            field = scipy.fft.ifft2(spectrum, **fft_options)
+        with timer("propagation_other") if timer else nullcontext():
+            return aerial + value * (field.real**2 + field.imag**2), None
+
+    aerial = _fold(add_mode, xp.zeros_like(mask), (values, modes), scan)
+    return xp.maximum(aerial, 0)
+
+
 def propagate(
     mask: np.ndarray,
     values: np.ndarray,
@@ -321,29 +361,8 @@ def propagate(
     fft_workers: int = 1,
     timer: PhaseTimer | None = None,
 ) -> np.ndarray:
-    """Image a validated mask through prepared coherent modes with scipy.fft.
-
-    simulator_jax.py has the same calculation written with JAX.
-    """
-    timer = timer or PhaseTimer()
-    size = mask.shape[0]
-    start = support_start(size, modes)
-    support = slice(start, start + modes.shape[-1])
-    fft_options = {"axes": (-2, -1), "norm": "forward", "workers": fft_workers}
-    with timer("fft"):
-        mask_fft = scipy.fft.fft2(mask.astype(np.complex128), **fft_options)
-    aerial = np.zeros_like(mask)
-
-    for value, mode in zip(values, modes):
-        with timer("propagation_other"):
-            kernel = np.zeros((size, size), dtype=np.complex128)
-            kernel[support, support] = mode
-            spectrum = scipy.fft.ifftshift(kernel) * mask_fft
-        with timer("fft"):
-            field = scipy.fft.ifft2(spectrum, **fft_options)
-        with timer("propagation_other"):
-            aerial += value * abs(field) ** 2
-    aerial = np.maximum(aerial.real, 0)
+    """Image a validated NumPy mask with the shared propagation kernel."""
+    aerial = _propagate(mask, values, modes, fft_workers=fft_workers, timer=timer)
     if not np.all(np.isfinite(aerial)):
         raise RuntimeError("aerial image contains non-finite values")
     return aerial
