@@ -42,6 +42,9 @@ were built.
 
 ## Run it
 
+The original NumPy-only simulator and CLI are preserved in
+[`tests/reference_impl/`](tests/reference_impl/) for independent accuracy tests.
+
 **The commands below don't reproduce the result above.** It needs the
 `x8664v3_openblas64` wheels of numpy and scipy, which are not published and
 have to be built locally first:
