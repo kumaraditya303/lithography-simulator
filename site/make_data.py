@@ -1,6 +1,6 @@
 # /// script
 # requires-python = ">=3.12,<3.16"
-# dependencies = ["numpy==2.5.4", "scipy==1.18.1"]
+# dependencies = ["numpy==2.5.4", "scipy==1.18.1", "array-api-compat==1.16.0"]
 # ///
 """Write site/data.js: the benchmark results, the frames of the focus slider,
 and the TCC and coherent modes shown with the steps of the simulation.

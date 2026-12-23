@@ -61,6 +61,11 @@ def variants() -> None:
     print(f"wrote {target}")
 
 
+# The environment whose scipy sweep the JAX and PyTorch pages compare with.
+# For JAX it is the GPU one: scipy was slower in the process that ran JAX on
+# the CPU, so this gives the lower speedups.
+SWEEP_BASELINE = {"JAX": "cuda13", "PyTorch": "cpu"}
+
 
 def load(name: str) -> dict:
     return json.loads((DOCS / "data" / name).read_text())
@@ -71,9 +76,10 @@ def cases() -> list[tuple[str, dict[str, tuple[float, float]]]]:
 
     The wheel variants come from the run which has all three sets. JAX and
     PyTorch ran in other sessions, so each is compared with the scipy time of
-    its own session, from its CPU environment, as on their pages. "One image" is
-    step 3 only at 1024 px: the warm case of the variant benchmark and the
-    per-image benchmark of JAX and PyTorch.
+    its own session, as on their pages: per image from the CPU environment, and
+    for the sweep from the environment the page names in SWEEP_BASELINE. "One
+    image" is step 3 only at 1024 px: the warm case of the variant benchmark and
+    the per-image benchmark of JAX and PyTorch.
     """
     variant = {c["name"]: c["total"] for c in load("benchmark.json")["mkl_session"]["cases"]}
     jax, torch = load("jax-benchmark.json"), load("torch-benchmark.json")
@@ -84,7 +90,8 @@ def cases() -> list[tuple[str, dict[str, tuple[float, float]]]]:
 
     def sweep(data, label, env):
         rows = {(r["environment"], r["pipeline"]): r["sweep"] for r in data["focus_sweep"]["results"]}
-        return rows[env, f"{label} modes, {label} propagation"], rows["cpu", "SciPy modes, SciPy propagation"]
+        baseline = rows[SWEEP_BASELINE[label], "SciPy modes, SciPy propagation"]
+        return rows[env, f"{label} modes, {label} propagation"], baseline
 
     result = []
     for title, name, measured in [

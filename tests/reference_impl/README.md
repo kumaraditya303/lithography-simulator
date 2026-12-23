@@ -1,10 +1,10 @@
 # Frozen NumPy reference implementation
 
 `simulator.py` and `lithography.py` are byte-for-byte copies of `src/` from
-this repository's pre-refactor `main` revision:
+this repository's `main` revision before the shared implementation:
 
 ```
-2ddc8b917e45e4fdb0a8abc19bfe7f3ba44b06f3
+3971ccfa8fa94195d920cbdd99bfa083a5a27ce3
 ```
 
 They preserve the original NumPy/SciPy computation and command line. They do

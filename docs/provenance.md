@@ -42,21 +42,19 @@ Changed:
 
 ## Reference data
 
-On the `jax-xp` branch the optical formulas are shared between NumPy, JAX, and PyTorch.
-The pupil uses functional array expressions, TCC contractions use matrix
-products, and propagation pads modes instead of assigning array slices.
-Sampling, normalization, and physical conventions are unchanged. A small
-eigensolver wrapper delegates to SciPy for NumPy and to `jax.scipy.linalg.eigh`
-for JAX or `torch.linalg.eigh` for PyTorch; FFTs use SciPy's native backend dispatch.
-See [the implementation and accuracy checks](jax-xp.md). The reference data
-below have not been regenerated for this refactoring.
+The optical formulas are shared between NumPy, JAX and PyTorch, as described
+in [array-backends.md](array-backends.md). The pupil uses array expressions
+instead of assigning to slices, the TCC contractions are matrix products, and
+the propagation pads each mode. Sampling, normalization and the physical
+conventions are unchanged. The reference data below have not been regenerated
+since that change.
 
 ### Frozen local implementation
 
 [`tests/reference_impl/`](../tests/reference_impl/README.md) contains exact
 copies of this repository's `src/simulator.py` and `src/lithography.py` at
-revision `2ddc8b917e45e4fdb0a8abc19bfe7f3ba44b06f3`, the `main` revision before
-the shared-backend refactor. These are the original local NumPy/SciPy
+revision `3971ccfa8fa94195d920cbdd99bfa083a5a27ce3`, the last revision before
+the shared implementation. These are the original local NumPy/SciPy
 implementation and CLI, including the adaptations listed above, rather than
 the unmodified Terminal-Bench-Science file.
 

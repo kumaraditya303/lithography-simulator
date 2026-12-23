@@ -2,7 +2,8 @@
 
 A small lithography simulator written with numpy and scipy, used to try out
 [wheel variants](https://peps.python.org/pep-0825/) in uv. It computes the
-image which a photomask prints on a wafer.
+image which a photomask prints on a wafer. The same code also runs with JAX
+and PyTorch, on the CPU or an NVIDIA GPU.
 
 **[Read the walkthrough](https://kumaraditya303.github.io/lithography-simulator/)**,
 a page which explains the simulation and the result from the start.
@@ -16,9 +17,9 @@ focus sweep 1.8× faster than with the wheels on PyPI.
 
 ![Time of a focus sweep and of one image with PyPI wheels, the shared OpenBLAS and MKL variants, and JAX and PyTorch on the CPU and on an RTX 2060](docs/images/benchmark-all.png)
 
-The JAX and PyTorch versions of the simulation were run in another session,
-on the same host with a GeForce RTX 2060. Their speedups are against PyPI's
-numpy and scipy in that session.
+JAX and PyTorch were timed in another session, on the same host with a
+GeForce RTX 2060. Their speedups are against PyPI's numpy and scipy in that
+session.
 
 Two things make the variant wheels faster:
 
@@ -41,15 +42,6 @@ the build script. Measured on a 32-core AMD Threadripper with Linux. The
 were built.
 
 ## Run it
-
-On the `jax-xp` branch, NumPy, JAX, and PyTorch share the optical kernels in
-`src/simulator.py`, selected through one CLI with `--backend numpy|jax|torch`.
-The separate JAX and PyTorch scripts have been removed. A small eigensolver wrapper supports
-JAX and PyTorch without a patched SciPy build. See [running and testing the shared implementation](docs/jax-xp.md);
-the benchmark accuracy checks use `rtol=1e-14`.
-The original NumPy-only simulator and CLI are preserved in
-[`tests/reference_impl/`](tests/reference_impl/) for independent accuracy tests.
-The published timing tables below describe the earlier implementation.
 
 **The commands below don't reproduce the result above.** It needs the
 `x8664v3_openblas64` wheels of numpy and scipy, which are not published and
@@ -82,6 +74,17 @@ first run after switching, because uv reuses the script's environment.
 `--help` lists the other options, such as `--mask`, `--focus-nm` and
 `--output-dir`.
 
+`--backend jax` or `--backend torch` runs the same simulation with JAX or
+PyTorch, and `--compare-backends` times it against scipy:
+
+```sh
+SCIPY_ARRAY_API=1 uv run --no-config --python 3.13 --with jax \
+  src/lithography.py --backend jax --compare-backends --device cpu
+```
+
+[numpy, JAX and PyTorch](docs/array-backends.md) has the commands for the GPU
+and for PyTorch, and how the backends share one implementation.
+
 ## How it works
 
 ![The source and lens give the TCC, the TCC gives the coherent modes, and the modes and the mask give the aerial image](docs/images/workflow.png)
@@ -100,6 +103,8 @@ each step with figures. The model is not calibrated to a real process.
 
 - [Report](docs/variant-benchmark.md): the workflow, wheel variants and the
   full benchmark.
+- [numpy, JAX and PyTorch](docs/array-backends.md): how one implementation
+  runs on all three, and how its results are checked against numpy.
 - [JAX wheel variants](docs/jax-variants.md): an experiment in selecting JAX's
   CUDA plugin with a variant, and SciPy against JAX on the CPU and a GPU.
 - [PyTorch](docs/pytorch.md): SciPy against PyTorch on the CPU and a GPU, with
@@ -112,18 +117,26 @@ each step with figures. The model is not calibrated to a real process.
 ## Development
 
 ```sh
-# Tests
-uv run --python 3.13 --no-project --with numpy==2.5.4 --with scipy==1.18.1 \
-  --with pytest python -m pytest tests
+# Tests; add --with jax --with torch to also test those backends
+SCIPY_ARRAY_API=1 uv run --python 3.13 --no-project --with numpy==2.5.4 \
+  --with scipy==1.18.1 --with array-api-compat==1.16.0 --with pytest \
+  python -m pytest tests
 
 # Notebook; SAVE_FIGURES=1 also rewrites the figures in docs/images
 uv run --python 3.13 --with numpy==2.5.4 --with scipy==1.18.1 \
-  --with matplotlib --with jupyterlab jupyter lab notebooks/lithography.ipynb
+  --with array-api-compat==1.16.0 --with matplotlib --with jupyterlab \
+  jupyter lab notebooks/lithography.ipynb
 
-# Benchmark chart, from docs/data/benchmark.json
+# Benchmark charts, from docs/data
 uv run --python 3.13 docs/make_benchmark_chart.py
 
-# Walkthrough page in site/, published by .github/workflows/pages.yml
+# Walkthrough pages in site/, published by .github/workflows/pages.yml
 uv run --python 3.13 site/make_data.py
+uv run --python 3.13 site/make_jax_data.py
+uv run --python 3.13 site/make_torch_data.py
 uv run --python 3.13 site/make_notebook.py
 ```
+
+[`tests/reference_impl/`](tests/reference_impl/README.md) keeps the numpy-only
+simulator from before JAX and PyTorch were added, and the tests compare every
+backend with it.

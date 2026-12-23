@@ -1,10 +1,5 @@
 # JAX wheel variants
 
-This is the historical report for the separate JAX implementation. On `jax-xp`,
-its modules and CLI have been merged into `simulator.py` and `lithography.py`.
-Use [the current instructions](jax-xp.md) for this branch; the commands and
-measurements below refer to the earlier revision.
-
 Two experiments, which do not depend on each other:
 
 1. **Packaging.** Can plain `jax==0.12.2` install the CUDA plugin on a host
@@ -21,16 +16,18 @@ Results:
   warns. This is the cause of
   [astral-sh/uv#23931](https://github.com/astral-sh/uv/issues/23931) and of
   finding 7 in [uv-feedback.md](uv-feedback.md).
-- **Compute works.** The JAX propagation agrees with SciPy to 3e-16 on the CPU
-  and with CUDA 13 on a GPU. Per image at 1024 px, JAX is 3.1 times faster
-  than SciPy on the CPU and 15.5 times faster on an RTX 2060. With the modes
-  also built by JAX, a 16-value focus sweep at 512 px is 3.5 times faster on
-  the CPU and 7.0 times on the GPU. These are measured with the variant
+- **Compute works.** The JAX images agree with numpy to 5.6e-16 on the CPU
+  and with CUDA 13 on a GPU. Per image at 1024 px, JAX is 2.7 times faster
+  than SciPy on the CPU and 13.6 times faster on an RTX 2060. With the modes
+  also built by JAX, a 16-value focus sweep at 512 px is 3.4 times faster on
+  the CPU and 7.2 times on the GPU. These are measured with the variant
   wheels, with the CUDA plugin named in the install command.
 
-Measured on 22 December 2026: Linux x86-64, 64 logical CPUs, two GeForce RTX
-2060 (6 GiB, SM 7.5), NVIDIA driver 615.71.10 (CUDA 13.4), CPython 3.13.18,
-uv 0.14.0, JAX 0.12.2, NumPy 2.5.4, SciPy 1.18.1.
+Linux x86-64 on an AMD Ryzen Threadripper 3970X (32 cores, 64 threads), two
+GeForce RTX 2060 (6 GiB, SM 7.5), NVIDIA driver 615.71.10 (CUDA 13.4),
+CPython 3.13.18, uv 0.14.0, JAX 0.12.2, NumPy 2.5.4, SciPy 1.18.1. The
+packaging was tested on 22 December 2026, and the timings were measured on
+23 December 2026.
 
 ## 1. Packaging
 
@@ -124,7 +121,9 @@ gets `null`, as intended. The 17 packages that are not installed are
 `jax-cuda13-plugin`, `jax-cuda13-pjrt` and 15 NVIDIA runtime wheels: the
 `variant_label` requirements are never applied.
 
-The script then runs on the CPU, with a CUDA-labelled wheel installed:
+The script then runs on the CPU, with a CUDA-labelled wheel installed. This is
+the output of the earlier JAX script,
+[`src/lithography_jax.py`](https://github.com/kumaraditya303/lithography-simulator/blob/3971ccf/src/lithography_jax.py):
 
 ```console
 $ uv run --config-file variants/jax.toml --python 3.13 src/lithography_jax.py --self-test
@@ -152,14 +151,22 @@ Using cuda:0 (requested)
 ```
 
 This installs the `cu13` wheel and the same 23 packages as `jax[cuda13]`. The
-self-test and the 51 tests pass on the RTX 2060.
+self-test of the earlier script and its 51 tests passed on the RTX 2060.
+
+The GPU timings in part 2 come from this environment with `array-api-compat`
+added, and the current script:
+
+```sh
+uv pip install --config-file variants/jax.toml --only-binary :all: \
+    --variants-target variants/jax/targets/cuda13.toml \
+    jax "jax-cuda13-plugin[with-cuda]" numpy scipy array-api-compat
+SCIPY_ARRAY_API=1 .venv/bin/python src/lithography.py --backend jax --compare-backends --device cuda
+```
 
 All timings in part 2 are from the variant wheels: this environment for the
 GPU, and the `null` variant for the CPU. The ordinary `jax` and `jax[cuda13]`
-installs from PyPI were timed alongside and gave the same per-image and sweep
-figures within 2%,
-as expected for wheels with the same Python files, so they are not reported
-separately.
+installs from PyPI install the same versions of jaxlib and the CUDA plugin,
+and were not timed again for these results.
 
 Not tested: `uv lock`, hosts other than this one, and pip.
 
@@ -205,50 +212,47 @@ Two more observations:
 
 ## 2. Compute
 
-### What was added
+### What is compared
 
-- [`src/simulator_jax.py`](https://github.com/kumaraditya303/lithography-simulator/blob/2ddc8b9/src/simulator_jax.py) is the propagation step
-  written with JAX: filter the mask with each coherent mode and add up the
-  intensities. It uses float64 and complex128, and with `jit` it is one
-  compiled function with a `lax.scan` over the modes.
-- [`src/lithography_jax.py`](https://github.com/kumaraditya303/lithography-simulator/blob/2ddc8b9/src/lithography_jax.py) is a second script,
-  with `jax==0.12.2` added to the pins of `lithography.py`.
-  [`lithography.py`](../src/lithography.py) is unchanged and does not import
-  JAX.
-- By default the coherent modes are still built on the CPU by NumPy's BLAS and
-  SciPy's partial eigensolve. `build_modes()` in `simulator_jax.py` builds
-  them with JAX instead (`setup="jax"`): the TCC in one matrix product over
-  all source points, and `jax.numpy.linalg.eigh`, which computes every
-  eigenvector where SciPy is asked for the leading 25 only. The tables under
-  Timings use SciPy's modes; the focus sweep below compares the two.
+[`src/simulator.py`](../src/simulator.py) has one implementation of the
+simulation for numpy, JAX and PyTorch, described in
+[array-backends.md](array-backends.md). With `--backend jax` it runs with JAX
+arrays, in float64 and complex128. With `jit`, the propagation is one
+compiled function with a `lax.scan` over the modes.
+
+- `--compare-backends` times the propagation only. SciPy and JAX filter the
+  same masks through the same 24 coherent modes, built by numpy's BLAS and
+  SciPy's partial eigensolve.
+- `--focus-sweep` builds new modes for every focus value, with SciPy or with
+  JAX. JAX builds the TCC with matrix products over the source points, 128 at
+  a time, and `jax.scipy.linalg.eigh` computes every eigenvector, where SciPy
+  is asked for the leading 25 only.
 
 Without building the variant wheels, the ordinary installs run the same code:
 
 ```sh
-uv run --no-config src/lithography_jax.py --benchmark --device cpu
-uv run --no-config src/lithography_jax.py --self-test --device cpu
-uv run --no-config --with "jax[cuda13]" src/lithography_jax.py --benchmark --device cuda
+SCIPY_ARRAY_API=1 uv run --no-config --with jax \
+    src/lithography.py --backend jax --compare-backends --device cpu
+SCIPY_ARRAY_API=1 uv run --no-config --with "jax[cuda13]" \
+    src/lithography.py --backend jax --compare-backends --device cuda
 ```
 
 `--device` is `cpu`, `cuda` or `auto`. `cuda` fails if JAX has no CUDA device,
-and `auto` falls back to the CPU and prints the reason. It chooses among what
-is installed and has no effect on installation.
+and `auto` falls back to the CPU. It chooses among what is installed and has
+no effect on installation.
 
-### Agreement with SciPy
+### Agreement with numpy
 
-Whole images are compared at the tolerance of the existing tests
-(`rtol=1e-8`, `atol=1e-10`). The largest differences in the benchmark:
+Every timed image is checked against the numpy image with `rtol=1e-14` and
+`atol=1e-15` before a time is reported. The largest absolute difference in
+these runs, on the CPU and the GPU together, was 5.6e-16.
 
-| Environment | Device | Largest absolute error | Relative L2 error |
-|---|---|---|---|
-| `null` variant | CPU | 2.2e-16 | 2.0e-16 |
-| `cu13` variant | RTX 2060 | 2.2e-16 | 2.7e-16 |
-
-[`tests/test_simulator_jax.py`](https://github.com/kumaraditya303/lithography-simulator/blob/2ddc8b9/tests/test_simulator_jax.py) passes in both
-environments (51 tests; the CUDA cases are skipped without a GPU). It
-covers odd and even grids, three focus values, zero and open masks, scaling,
-translation, jit against eager, modes built with JAX, and that results are
-float64 on the requested device.
+[`tests/test_simulator_backends.py`](../tests/test_simulator_backends.py) and
+[`tests/test_reference_impl.py`](../tests/test_reference_impl.py) run JAX with
+and without `jit`, on the CPU and on CUDA when there is a GPU. They cover odd
+and even grids, several focus values, zero and open masks, scaling,
+translation, modes built with JAX, and that results are float64 on the
+requested device.
 
 ### Timings
 
@@ -261,23 +265,22 @@ runs.
 
 | Backend | 512 px | Speedup over SciPy | 1024 px | Speedup over SciPy |
 |---|---|---|---|---|
-| SciPy, 1 FFT worker | 132 | 1.0× | 605 | 1.0× |
-| JAX CPU, `null` variant, all 64 CPUs | 37 | 3.6× | 193 | 3.1× |
-| JAX CUDA 13, `cu13` variant, RTX 2060 | 12 | 11.2× | 39 | 15.5× |
+| SciPy, 1 FFT worker | 112 | 1.0× | 533 | 1.0× |
+| JAX CPU, `null` variant, all 64 CPUs | 43.5 | 2.6× | 199 | 2.7× |
+| JAX CUDA 13, `cu13` variant, RTX 2060 | 11.8 | 9.5× | 39.2 | 13.6× |
 
-Copying each mask to the GPU and
-each image back adds 2 ms per image at 512 px and 5 ms at 1024 px.
+The SciPy row is from the CPU environment. In the GPU environment SciPy took
+116 ms and 537 ms.
+
+Copying each mask to the GPU and each image back adds 1.6 ms per image at
+512 px and 6.6 ms at 1024 px.
 
 The first image also pays for copying the modes and for compilation:
 
 | First image, ms | JAX CPU | JAX CUDA 13 |
 |---|---|---|
-| 512 px | 139 | 183 |
-| 1024 px | 261 | 175 |
-
-Building the modes on the CPU took about 110 ms at 512 px and 470 ms at
-1024 px in these runs, and 2.5 to 8.9 s at 1024 px in an earlier pass while
-the machine was busy.
+| 512 px | 192 | 280 |
+| 1024 px | 319 | 227 |
 
 ### Focus sweep
 
@@ -287,26 +290,24 @@ milliseconds per sweep, median of 5 sweeps after the first:
 
 | Modes built by | Propagation by | Device | Sweep | Of which modes | Speedup |
 |---|---|---|---|---|---|
-| SciPy | SciPy, 1 FFT worker | CPU | 3179 | 1424 | 1.0× |
-| SciPy | JAX | CPU | 2560 | 1865 | 1.2× |
-| SciPy | JAX | RTX 2060 | 2525 | 2270 | 1.3× |
-| JAX | JAX | CPU | 905 | 309 | 3.5× |
-| JAX | JAX | RTX 2060 | 454 | 233 | 7.0× |
+| SciPy | SciPy, 1 FFT worker | CPU | 3293 | 1365 | 1.0× |
+| SciPy | JAX | CPU | 2560 | 1806 | 1.3× |
+| SciPy | JAX | RTX 2060 | 2478 | 2230 | 1.3× |
+| JAX | JAX | CPU | 977 | 333 | 3.4× |
+| JAX | JAX | RTX 2060 | 459 | 259 | 7.2× |
 
 ```sh
-.venv-jax-variant-cu13/bin/python src/lithography_jax.py --focus-sweep --device cuda
+SCIPY_ARRAY_API=1 .venv/bin/python src/lithography.py --backend jax --focus-sweep --device cuda
 ```
 
-- Each figure is the middle of two runs per environment, which agreed within
-  5%. The SciPy row is from the CPU environment; in the GPU environment it
-  took 3127 ms.
-- The images agree with the all-SciPy sweep to 6e-16.
-- The first JAX sweep also compiles: 1179 ms on the CPU and about 890 ms on
-  the GPU.
+- Each figure is the median of three runs per environment. The SciPy row is
+  from the GPU environment; in the CPU environment it took 4120 ms.
+- The first JAX sweep also compiles: 1383 ms on the CPU and 1020 ms on the
+  GPU.
 - With SciPy's modes the sweep is limited by building them, so moving only the
   propagation to the GPU gains 1.3 times. SciPy's mode building was also
-  slower in a process that runs JAX (1830 to 2320 ms against 1370 to
-  1470 ms).
+  slower when JAX did the propagation: 1806 and 2230 ms, against 1418 and
+  1365 ms with SciPy alone.
 - These environments use the NumPy and SciPy wheels from PyPI, which load two
   copies of OpenBLAS. The [benchmark report](variant-benchmark.md) measures a
   1.8 times faster sweep with the shared-OpenBLAS variant wheels; that
@@ -315,20 +316,16 @@ milliseconds per sweep, median of 5 sweeps after the first:
 
 ### Variation between runs
 
-- The per-image figures come from three runs of each environment, taken in
-  turn. Across the three, JAX took 11.8 to 12.2 ms at 512 px and 39.1 ms at
-  1024 px on the GPU, and 36.2 to 36.8 ms and 193 to 195 ms on the CPU. SciPy
-  took 129 to 132 ms and 601 to 609 ms.
-- The first-image times varied by up to 12 ms between runs.
-- The focus sweep was run twice per environment.
+- Across the three per-image runs, JAX took 11.7 to 14.0 ms at 512 px and
+  39.2 to 39.6 ms at 1024 px on the GPU, and 43.1 to 43.6 ms and 196 to
+  199 ms on the CPU.
+- Single JAX sweeps took 450 to 464 ms on the GPU and 966 to 1000 ms on the
+  CPU. Single SciPy sweeps took 3148 to 3532 ms in the GPU environment and
+  3610 to 4295 ms in the CPU environment.
 
 ## Not done
 
-- The full benchmark matrix, install sizes and cache behaviour, and changes to
-  the walkthrough site.
+- The full benchmark matrix, and install sizes and cache behaviour.
 - A CUDA 12 variant, and preserving the explicit `jax[cuda13]` extra next to
   the variant.
-- Building the modes with JAX from the main command line: it is in
-  `simulator_jax.py` and `--focus-sweep`, but not an option of the other
-  actions.
 - Inverse design with `jax.grad`.
