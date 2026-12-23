@@ -85,6 +85,21 @@ SCIPY_ARRAY_API=1 uv run --no-config --python 3.13 --with jax \
 [numpy, JAX and PyTorch](docs/array-backends.md) has the commands for the GPU
 and for PyTorch, and how the backends share one implementation.
 
+### In a container
+
+`capture_target.py` writes the variant properties of a machine to a file, and
+the [`Dockerfile`](Dockerfile) installs the wheels for that machine, wherever
+the image is built:
+
+```sh
+uv run capture_target.py > workstation.toml   # on the machine that runs the container
+container build --tag lithography .           # with Apple's container
+container run --rm lithography --self-test
+```
+
+[Containers](docs/containers.md) describes the file and building for another
+architecture.
+
 ## How it works
 
 ![The source and lens give the TCC, the TCC gives the coherent modes, and the modes and the mask give the aerial image](docs/images/workflow.png)
@@ -109,6 +124,8 @@ each step with figures. The model is not calibrated to a real process.
   CUDA plugin with a variant, and SciPy against JAX on the CPU and a GPU.
 - [PyTorch](docs/pytorch.md): SciPy against PyTorch on the CPU and a GPU, with
   the wheels from PyTorch's package indexes.
+- [Containers](docs/containers.md): installing the wheel variants for one
+  machine while building an image on another.
 - [Feedback on wheel variants in uv](docs/uv-feedback.md): what got in the way
   while running this script.
 - [Provenance](docs/provenance.md): the optical model is adapted from
