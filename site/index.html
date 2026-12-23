@@ -19,6 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="charts.css">
 <style>
 /* One reading column, from the physics to the result. Amber is the light of a
    lithography cleanroom and only marks controls and step numbers. */
@@ -82,6 +83,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .stat b { display: block; font-size: 3rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
 .stat b.accent { color: var(--shared); }
 .stat span { font-size: 0.9rem; color: var(--muted); }
+.hero .stat { flex: 1 1 180px; max-width: 240px; }
 .toc { display: flex; gap: 8px 18px; flex-wrap: wrap; font-size: 0.9rem; }
 .toc a { color: var(--muted); text-decoration: none; border-bottom: 1px solid var(--line); }
 
@@ -89,6 +91,13 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 .diagram svg { width: 100%; height: auto; display: block; }
 .diagram text { font: 13px var(--display); fill: var(--muted); }
 .diagram .label { fill: var(--ink); font-weight: 600; }
+
+/* The wavelength and a mask line, to scale */
+.scale { display: grid; gap: 6px; }
+.scale svg { width: calc(100% * 193 / 256); height: 56px; display: block; overflow: visible; }
+.scale path { fill: none; stroke: #7c5cff; stroke-width: 3; vector-effect: non-scaling-stroke; }
+.scale i { display: block; width: calc(100% * 64 / 256); height: 24px; background: var(--ink); margin-top: 14px; }
+.scale span { font-size: 0.9rem; color: var(--muted); }
 
 /* Mask and image viewer */
 .viewer { display: grid; gap: 14px; }
@@ -101,7 +110,21 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
   border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .masks button[aria-pressed="true"] { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
 .readout { display: flex; justify-content: space-between; font-size: 0.9rem; color: var(--muted); gap: 12px; }
-input[type="range"] { width: 100%; accent-color: var(--amber); }
+input[type="range"] { width: 100%; margin: 0; accent-color: var(--amber); }
+/* The contrast curve sits above the slider, with the same x positions as its
+   thumb, which stops 8px from each end. */
+.contrast { display: grid; gap: 8px; padding-left: 28px; }
+.contrast-title { font-size: 0.9rem; color: var(--muted); margin-left: -28px; }
+.plot { position: relative; height: 130px; margin: 6px 8px 0; cursor: pointer; touch-action: pan-y; }
+.plot svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.plot path { fill: none; vector-effect: non-scaling-stroke; }
+.plot .grid { stroke: var(--line); stroke-width: 1; }
+.plot .curve { stroke: var(--shared); stroke-width: 2; stroke-linejoin: round; }
+.plot .y { position: absolute; right: calc(100% + 14px); transform: translateY(50%); font-size: 0.75rem; line-height: 1; color: var(--muted); }
+.plot .dot { position: absolute; width: 12px; height: 12px; margin: 0 0 -6px -6px; border-radius: 50%; background: var(--shared); box-shadow: 0 0 0 2px var(--surface); }
+.plot .dot b { position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); font-size: 0.9rem; line-height: 1; }
+.focus-ticks { position: relative; height: 1em; margin: 0 8px; font-size: 0.75rem; line-height: 1; color: var(--muted); }
+.focus-ticks span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
 
 /* Steps */
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
@@ -137,21 +160,13 @@ input[type="range"] { width: 100%; accent-color: var(--amber); }
 .compare th:first-child, .compare td:first-child { width: 40%; color: var(--muted); }
 .compare th, .compare td { padding: 10px 14px 10px 0; text-align: left; }
 .compare td.yes { font-weight: 600; }
+.compare .squares { --fill: var(--pypi); margin-right: 8px; }
+.compare .yes .squares { --fill: var(--shared); }
+.compare .length { display: block; height: 10px; border-radius: 0 4px 4px 0; background: var(--pypi); margin-bottom: 4px; }
+.compare .yes .length { background: var(--shared); }
 
 
 /* Results */
-.bars { display: grid; gap: 28px; }
-.case { display: grid; grid-template-columns: 1fr 80px; gap: 4px 16px; align-items: center; }
-.case-name { grid-column: 1 / -1; font-weight: 600; }
-.case-desc { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
-.track { display: grid; gap: 5px; }
-.bar { height: 18px; border-radius: 0 4px 4px 0; display: flex; align-items: center; }
-.bar span { font-size: 0.8rem; margin-left: calc(100% + 8px); white-space: nowrap; color: var(--muted); }
-.bar.shared span, .bar.mkl span { color: var(--ink); }
-.speedup { display: grid; gap: 5px; font-size: 1.35rem; font-weight: 800; text-align: right; letter-spacing: -0.02em; line-height: 18px; }
-.speedup span { height: 18px; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
-.legend { display: flex; gap: 20px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
 details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
 table { border-collapse: collapse; margin-top: 10px; font-size: 0.9rem; }
 th, td { padding: 6px 14px 6px 0; text-align: right; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
@@ -175,6 +190,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 .backend { display: grid; gap: 16px; grid-template-rows: auto auto 1fr auto; }
 .backend p { font-size: 0.95rem; color: var(--muted); }
 .backend .stats { margin-top: 0; gap: 32px; }
+.backend .stat { flex: 1 1 130px; }
 .backend .stat b { font-size: 2.4rem; }
 .backend.jax .stat b { color: var(--jax); }
 .backend.torch .stat b { color: var(--torch); }
@@ -204,8 +220,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p class="lead">Computational lithography predicts the pattern which a photomask prints on a silicon wafer. Chip makers run these simulations many times for every mask, across many focus settings, before the mask is made. Most of the time goes to dense linear algebra, which in Python means numpy and scipy and the BLAS library they are built against.</p>
   <p class="lead">This page walks through a small lithography simulator written with numpy and scipy, what each step of it computes, and how wheel variants of numpy and scipy which share one OpenBLAS make a focus sweep 1.8× faster, with the same code and the same package versions.</p>
   <div class="stats">
-    <div class="stat"><b class="accent" id="hero-speedup">1.8×</b><span>focus sweep, 16 focus values</span></div>
-    <div class="stat"><b id="hero-eig">9×</b><span>eigensolves in that sweep</span></div>
+    <div class="stat" id="stat-sweep"><b class="accent" id="hero-speedup">1.8×</b><span>focus sweep, 16 focus values</span></div>
+    <div class="stat" id="stat-eig"><b id="hero-eig">9×</b><span>eigensolves in that sweep</span></div>
   </div>
   </div>
   <figure class="hero-art">
@@ -250,6 +266,12 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     </svg>
   </div>
   <p>The features are smaller than the wavelength of the light. Here the light is 193 nm and the lines on the mask are 64 nm wide. The lens can't pass detail that fine, so the wafer doesn't get a sharp copy of the mask. It gets a blurred intensity pattern, called the aerial image.</p>
+  <div class="card scale" role="img" aria-label="One wavelength of the light, 193 nm, is about three times as wide as a 64 nm line on the mask">
+    <svg viewBox="0 0 193 56" preserveAspectRatio="none" aria-hidden="true"><path id="wave"/></svg>
+    <span>One wavelength of the light, 193 nm</span>
+    <i></i>
+    <span>One line on the mask, 64 nm</span>
+  </div>
   <p>Predicting the aerial image before a mask is made is called computational lithography. That is what the simulator does.</p>
 </section>
 
@@ -262,8 +284,17 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
       <figure><canvas id="mask" width="256" height="256" aria-label="Mask"></canvas><figcaption>Mask. White is clear, black is chrome.</figcaption></figure>
       <figure><canvas id="aerial" width="256" height="256" aria-label="Simulated aerial image"></canvas><figcaption>Aerial image. Brighter is more light.</figcaption></figure>
     </div>
-    <label for="focus" class="readout"><span>Out of focus by <b class="mono" id="focus-value">0 nm</b></span><span>Contrast <b class="mono" id="contrast-value">0.00</b></span></label>
-    <input id="focus" type="range" min="0" max="15" step="1" value="0">
+    <label for="focus" class="readout"><span>Out of focus by <b class="mono" id="focus-value">0 nm</b></span></label>
+    <div class="contrast">
+      <span class="contrast-title">Contrast</span>
+      <div class="plot" id="contrast-plot" aria-hidden="true">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none"><path class="grid" d="M0 0H100M0 50H100M0 100H100"/><path class="curve" id="contrast-curve"/></svg>
+        <span class="y" style="bottom:100%">1</span><span class="y" style="bottom:50%">0.5</span><span class="y" style="bottom:0">0</span>
+        <div class="dot" id="contrast-dot"><b class="mono" id="contrast-value"></b></div>
+      </div>
+      <input id="focus" type="range" min="0" max="15" step="1" value="0">
+      <div class="focus-ticks" id="focus-ticks" aria-hidden="true"></div>
+    </div>
     <p class="muted small">Each image is 512 × 512 nm. The 16 positions were computed in advance with the simulator.</p>
   </div>
   <p>Simulating the same mask at many focus values is a focus sweep. It is the main case benchmarked below.</p>
@@ -299,7 +330,18 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <h3>Oversubscription</h3>
   <p>Each OpenBLAS pool has a worker thread for every CPU but one, because the thread which makes the call does a share of the work too. On the 64-thread host that is 63 workers per pool, so the two pools together have about twice as many threads as there are CPUs. This is called oversubscription. Step 1 runs on numpy's pool and step 2 on scipy's, one after the other, 16 times in a focus sweep.</p>
   <p>scipy.fft has a third pool of 63 threads, the same in both builds. It starts on the first FFT, even with <code>workers=1</code>, which is what the benchmark uses.</p>
-  <p>With numpy and scipy built to load the same OpenBLAS from the <code>scipy-openblas64</code> wheel, there is one pool, and the process has 127 threads instead of 190. The eigensolves of the focus sweep take <b class="mono" id="eig-shared"></b> instead of <b class="mono" id="eig-pypi"></b>.</p>
+  <p>With numpy and scipy built to load the same OpenBLAS from the <code>scipy-openblas64</code> wheel, there is one pool, and the process has 127 threads instead of 190. Most of the time saved in the focus sweep is in the eigensolves:</p>
+  <div class="card" style="display:grid;gap:22px">
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--pypi)"></span>PyPI wheels</span>
+      <span><span class="swatch" style="background:var(--shared)"></span>Shared OpenBLAS wheels</span>
+    </div>
+    <div class="bars" id="step-bars"></div>
+  </div>
+  <details>
+    <summary>Show as a table</summary>
+    <table id="step-table"><thead><tr><th>Step</th><th>PyPI (ms)</th><th>OpenBLAS (ms)</th></tr></thead><tbody></tbody></table>
+  </details>
 </section>
 
 <section id="variants">
@@ -319,9 +361,9 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <table class="compare">
       <thead><tr><th></th><th>PyPI wheels</th><th>Shared OpenBLAS variant</th></tr></thead>
       <tbody>
-        <tr><td>OpenBLAS copies</td><td>2</td><td class="yes">1</td></tr>
-        <tr><td>Thread pools</td><td>2</td><td class="yes">1</td></tr>
-        <tr><td>Threads in the process</td><td>190</td><td class="yes">127</td></tr>
+        <tr><td>OpenBLAS copies</td><td><span data-squares="2"></span>2</td><td class="yes"><span data-squares="1"></span>1</td></tr>
+        <tr><td>Thread pools</td><td><span data-squares="2"></span>2</td><td class="yes"><span data-squares="1"></span>1</td></tr>
+        <tr><td>Threads in the process</td><td><span class="length" style="width:95px"></span>190</td><td class="yes"><span class="length" style="width:63.5px"></span>127</td></tr>
         <tr><td>Compiler baseline</td><td>x86-64</td><td class="yes">x86-64-v3</td></tr>
         <tr><td>AVX2 in <code>scipy.fft</code></td><td>No</td><td class="yes">Yes</td></tr>
       </tbody>
@@ -357,8 +399,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <div class="card backend jax">
       <h3>JAX</h3>
       <div class="stats">
-        <div class="stat"><b>13.6×</b><span>one image at 1024 px</span></div>
-        <div class="stat"><b>7.2×</b><span>focus sweep</span></div>
+        <div class="stat" data-backend="jax" data-case="image"><b></b><span>one image at 1024 px</span></div>
+        <div class="stat" data-backend="jax" data-case="sweep"><b></b><span>focus sweep</span></div>
       </div>
       <p>JAX compiles numpy-style code for the CPU or a GPU. A wheel variant of <code>jax</code> was also tried as a way to install JAX's CUDA plugin only on machines with an NVIDIA GPU.</p>
       <div class="links"><a class="link-button" href="jax.html">The simulator with JAX</a></div>
@@ -366,8 +408,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <div class="card backend torch" id="pytorch">
       <h3>PyTorch</h3>
       <div class="stats">
-        <div class="stat"><b>11.1×</b><span>one image at 1024 px</span></div>
-        <div class="stat"><b>7.5×</b><span>focus sweep</span></div>
+        <div class="stat" data-backend="torch" data-case="image"><b></b><span>one image at 1024 px</span></div>
+        <div class="stat" data-backend="torch" data-case="sweep"><b></b><span>focus sweep</span></div>
       </div>
       <p>PyTorch was installed from the CPU and CUDA 13.4 wheels on PyTorch's own package indexes.</p>
       <div class="links"><a class="link-button" href="torch.html">The simulator with PyTorch</a></div>
@@ -413,6 +455,9 @@ uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark</pre
 
 </main>
 <script src="data.js"></script>
+<script src="jax-data.js"></script>
+<script src="torch-data.js"></script>
+<script src="charts.js"></script>
 <script>
 "use strict";
 const STOPS = ["#050b14", "#0e3d7e", "#257de0", "#9dc8f7", "#ffffff"].map(hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16)));
@@ -438,7 +483,6 @@ function draw(canvas, b64, gray, side = DEMO.side) {
   ctx.imageSmoothingEnabled = !gray;
   ctx.drawImage(small, 0, 0, canvas.width, canvas.height);
 }
-const ms = value => `${Math.round(value).toLocaleString("en")} ms`;
 
 // Mask and image viewer
 let maskName = "contacts";
@@ -447,8 +491,14 @@ function renderViewer() {
   const mask = DEMO.masks[maskName], step = Number(slider.value);
   draw(document.getElementById("mask"), mask.mask, true);
   draw(document.getElementById("aerial"), mask.frames[step]);
+  const last = DEMO.focus_nm.length - 1, contrast = mask.contrast[step].toFixed(2);
   document.getElementById("focus-value").textContent = `${DEMO.focus_nm[step]} nm`;
-  document.getElementById("contrast-value").textContent = mask.contrast[step].toFixed(2);
+  document.getElementById("contrast-value").textContent = contrast;
+  document.getElementById("contrast-curve").setAttribute("d", "M" + mask.contrast.map((c, i) => `${100 * i / last} ${100 - 100 * c}`).join("L"));
+  const dot = document.getElementById("contrast-dot");
+  dot.style.left = `${100 * step / last}%`;
+  dot.style.bottom = `${100 * mask.contrast[step]}%`;
+  slider.setAttribute("aria-valuetext", `${DEMO.focus_nm[step]} nm, contrast ${contrast}`);
 }
 const MASK_NAMES = {"line-space": "lines", "isolated-line": "single line", "contacts": "contact holes", "checkerboard": "checkerboard"};
 const maskGroup = document.getElementById("masks");
@@ -464,6 +514,25 @@ for (const name of Object.keys(DEMO.masks)) {
   maskGroup.append(button);
 }
 slider.addEventListener("input", renderViewer);
+for (const step of [0, 5, 10, 15]) {
+  const tick = document.createElement("span");
+  tick.textContent = `${DEMO.focus_nm[step]} nm`;
+  tick.style.left = `${100 * step / 15}%`;
+  document.getElementById("focus-ticks").append(tick);
+}
+// Pressing or dragging on the curve moves the slider
+const plot = document.getElementById("contrast-plot");
+function pickFocus(event) {
+  if (!event.buttons) return;
+  const box = plot.getBoundingClientRect();
+  slider.value = Math.round(15 * (event.clientX - box.left) / box.width);
+  renderViewer();
+}
+plot.addEventListener("pointerdown", event => { plot.setPointerCapture(event.pointerId); pickFocus(event); });
+plot.addEventListener("pointermove", pickFocus);
+
+// One period of the light wave, to the scale of the mask line under it
+document.getElementById("wave").setAttribute("d", "M" + Array.from({length: 194}, (_, x) => `${x} ${(28 - 26 * Math.sin(2 * Math.PI * x / 193)).toFixed(2)}`).join("L"));
 
 // Benchmark results
 const bench = DEMO.benchmark;
@@ -474,41 +543,42 @@ const CASES = {
   "One image, 1024 px, cold": ["One image at a new focus value", "1024 × 1024 nm, all three steps."],
   "One image, 1024 px, warm": ["One image of a new mask", "1024 × 1024 nm at a focus value already computed, so only step 3 runs and no BLAS is used. The FFTs are faster because the x86-64-v3 build uses AVX2."],
 };
-// One row per case: a bar per set of wheels, and each variant's speedup over
-// PyPI level with its bar. The table under the chart has the same numbers.
-const KEYS = ["pypi", "shared", "mkl"];
-const run = bench.mkl_session.cases;
-const maxTotal = Math.max(...run.map(c => c.total.pypi));
-const chart = document.getElementById("bench-bars"), tbody = document.querySelector("#bench-table tbody");
-for (const c of run) {
-  const [title, description] = CASES[c.name] ?? [c.name, ""];
-  const row = document.createElement("div"); row.className = "case";
-  const name = document.createElement("div"); name.className = "case-name"; name.textContent = title;
-  const desc = document.createElement("div"); desc.className = "case-desc"; desc.textContent = description;
-  const track = document.createElement("div"); track.className = "track";
-  const fast = document.createElement("div"); fast.className = "speedup";
-  for (const key of KEYS) {
-    const bar = document.createElement("div"); bar.className = `bar ${key}`;
-    bar.style.width = `${78 * c.total[key] / maxTotal}%`;
-    bar.style.background = `var(--${key})`;
-    const label = document.createElement("span"); label.className = "mono"; label.textContent = ms(c.total[key]);
-    bar.append(label); track.append(bar);
-    const speedup = document.createElement("span");
-    if (key !== "pypi") { speedup.textContent = `${(c.total.pypi / c.total[key]).toFixed(1)}×`; speedup.style.color = `var(--${key})`; }
-    fast.append(speedup);
+// Bars for each case, and the same numbers in the table under the chart.
+const SERIES = {pypi: "PyPI wheels", shared: "Shared OpenBLAS wheels", mkl: "Shared MKL wheels"};
+function benchChart(prefix, rows, keys) {
+  const max = Math.max(...rows.map(r => r.values.pypi));
+  for (const {title, description, values, labels = {}} of rows) {
+    const series = keys.map(key => ({name: SERIES[key], color: key, value: values[key], label: labels[key]}));
+    document.getElementById(`${prefix}-bars`).append(Charts.barCase({title, description, series, max}));
+    const tr = document.createElement("tr");
+    for (const text of [title, ...keys.map(k => values[k].toLocaleString("en"))]) {
+      const td = document.createElement("td"); td.textContent = text; tr.append(td);
+    }
+    document.querySelector(`#${prefix}-table tbody`).append(tr);
   }
-  row.append(name, desc, track, fast); chart.append(row);
-  const tr = document.createElement("tr");
-  for (const text of [title, ...KEYS.map(k => c.total[k].toLocaleString("en"))]) {
-    const td = document.createElement("td"); td.textContent = text; tr.append(td);
-  }
-  tbody.append(tr);
 }
+benchChart("bench", bench.mkl_session.cases.map(c => {
+  const [title, description] = CASES[c.name] ?? [c.name, ""];
+  return {title, description, values: c.total};
+}), ["pypi", "shared", "mkl"]);
 const eig = sweep.steps.eigensolve;
-document.getElementById("hero-speedup").textContent = `${(sweep.total.pypi / sweep.total.shared).toFixed(1)}×`;
-document.getElementById("hero-eig").textContent = `${Math.round(eig.pypi / eig.shared)}×`;
-document.getElementById("eig-pypi").textContent = ms(eig.pypi);
-document.getElementById("eig-shared").textContent = ms(eig.shared);
+const eigSpeedup = `${Math.round(eig.pypi / eig.shared)}×`;
+benchChart("step", [
+  {title: "1. TCC matrix", values: sweep.steps.tcc},
+  {title: "2. Coherent modes (eigensolves)", values: eig, labels: {shared: eigSpeedup}},
+  {title: "3. Aerial image (FFTs)", values: sweep.steps.fft},
+], ["pypi", "shared"]);
+document.getElementById("hero-speedup").textContent = Charts.times(sweep.total.pypi / sweep.total.shared);
+document.getElementById("hero-eig").textContent = eigSpeedup;
+for (const [id, t] of [["stat-sweep", sweep.total], ["stat-eig", eig]])
+  Charts.pairBars(document.getElementById(id), [{name: "PyPI", color: "pypi", value: t.pypi}, {name: "Shared", color: "shared", value: t.shared}]);
+const BACKENDS = {jax: ["JAX", jaxTimes()], torch: ["PyTorch", torchTimes()]};
+for (const stat of document.querySelectorAll("[data-backend]")) {
+  const key = stat.dataset.backend, [name, results] = BACKENDS[key];
+  const t = stat.dataset.case === "image" ? results.image(1024) : results.sweep;
+  stat.querySelector("b").textContent = Charts.times(t.scipy / t.gpu);
+  Charts.pairBars(stat, [{name: "scipy", color: "pypi", value: t.scipy}, {name, color: key, value: t.gpu}]);
+}
 document.getElementById("bench-note").textContent = `Total time, mean of ${bench.mkl_session.processes} processes. ${bench.host}, ${bench.python}, ${bench.date}.`;
 document.getElementById("host").textContent = `Measured with src/lithography.py --benchmark on ${bench.host}.`;
 

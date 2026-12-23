@@ -19,6 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="charts.css">
 <style>
 /* Same layout as jax.html, in PyTorch's colours. Grey is scipy, blue is
    PyTorch on the CPU and orange-red is PyTorch on the GPU, everywhere on the
@@ -79,7 +80,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .hero-art canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(228, 80, 43, 0.6); }
 .hero-art figcaption { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
 .hero .lead { font-size: 1.2rem; color: var(--muted); }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, auto)); justify-content: start; gap: 28px; margin-top: 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 8px; }
 .stat b { display: block; font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
 .stat b.gpu { color: var(--gpu); }
 .stat b.cpu { color: var(--cpu); }
@@ -95,18 +96,6 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .step .lib b { font-weight: 600; color: var(--cpu); }
 
 /* Bar charts */
-.legend { display: flex; gap: 20px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
-.bars { display: grid; gap: 28px; }
-.case { display: grid; grid-template-columns: 1fr 80px; gap: 4px 16px; align-items: center; }
-.case-name { grid-column: 1 / -1; font-weight: 600; }
-.case-desc { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
-.track { display: grid; gap: 5px; }
-.bar { height: 18px; border-radius: 0 4px 4px 0; display: flex; align-items: center; }
-.bar span { font-size: 0.8rem; margin-left: calc(100% + 8px); white-space: nowrap; color: var(--muted); }
-.bar.cpu span, .bar.gpu span { color: var(--ink); }
-.speedup { display: grid; gap: 5px; font-size: 1.35rem; font-weight: 800; text-align: right; letter-spacing: -0.02em; line-height: 18px; }
-.speedup span { height: 18px; }
 
 /* Tables */
 details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
@@ -141,7 +130,6 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   main { gap: 56px; }
   .stats { gap: 18px; }
   .stat b { font-size: 2rem; }
-  .speedup { font-size: 1.1rem; }
   .steps, .hero-top { grid-template-columns: 1fr; }
 }
 </style>
@@ -199,7 +187,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <div class="bars" id="bars"></div>
   </div>
   <p class="muted small">One image: median of 5 passes over four masks through the same 24 modes, with the modes already built, then the median of three runs. Focus sweep: median of 5 sweeps after the first, then the median of three runs. Bars are scaled within each case.</p>
-  <p class="muted small" id="spread"></p>
+  <p class="muted small">PyTorch on the CPU varied between runs, and the table has the range for each case. On the GPU the three runs agreed within 1%.</p>
   <details>
     <summary>Show as a table</summary>
     <table id="bench-table"><thead><tr><th>Case</th><th>scipy (ms)</th><th>PyTorch CPU (ms)</th><th>PyTorch GPU (ms)</th></tr></thead><tbody></tbody></table>
@@ -240,10 +228,9 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 </main>
 <script src="data.js"></script>
 <script src="torch-data.js"></script>
+<script src="charts.js"></script>
 <script>
 "use strict";
-const ms = value => `${value < 100 ? value.toFixed(1) : Math.round(value).toLocaleString("en")} ms`;
-const times = value => `${value.toFixed(1)}×`;
 const el = id => document.getElementById(id);
 const make = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -257,23 +244,10 @@ function addRow(tbody, cells) {
   tbody.append(tr);
 }
 
-// scipy is taken from the CPU environment, as in docs/pytorch.md; it does
-// not use the GPU.
-const imageOf = (env, size) => TORCH.per_image.results.find(r => r.environment === env && r.size === size);
-const image = size => ({
-  scipy: imageOf("cpu", size).scipy,
-  cpu: imageOf("cpu", size).torch,
-  gpu: imageOf("cu134", size).torch,
-});
-const ALL_SCIPY = "SciPy modes, SciPy propagation", ALL_TORCH = "PyTorch modes, PyTorch propagation";
-const sweepOf = (env, pipeline) => TORCH.focus_sweep.results.find(r => r.environment === env && r.pipeline === pipeline).sweep;
-const sweep = {
-  scipy: sweepOf("cpu", ALL_SCIPY),
-  cpu: sweepOf("cpu", ALL_TORCH),
-  gpu: sweepOf("cu134", ALL_TORCH),
-};
+const {image, sweep} = torchTimes();
 // Results chart
-const KEYS = ["scipy", "cpu", "gpu"];
+const SERIES = {scipy: "scipy, 1 FFT worker", cpu: "PyTorch on the CPU", gpu: "PyTorch on the GPU"};
+const KEYS = Object.keys(SERIES);
 const CASES = [
   ["One image, 512 px", "512 × 512 nm, step 3 only.", image(512)],
   ["One image, 1024 px", "1024 × 1024 nm, step 3 only.", image(1024)],
@@ -281,31 +255,14 @@ const CASES = [
 ];
 const bars = el("bars"), benchBody = document.querySelector("#bench-table tbody");
 for (const [title, description, t] of CASES) {
-  const row = make("div", "case");
-  const track = make("div", "track"), fast = make("div", "speedup");
-  for (const key of KEYS) {
-    const bar = make("div", `bar ${key}`);
-    bar.style.width = `${78 * t[key] / t.scipy}%`;
-    bar.style.background = `var(--${key})`;
-    bar.append(make("span", "mono", ms(t[key])));
-    track.append(bar);
-    const speedup = make("span", "", key === "scipy" ? "" : times(t.scipy / t[key]));
-    speedup.style.color = `var(--${key})`;
-    fast.append(speedup);
-  }
-  row.append(make("div", "case-name", title), make("div", "case-desc", description), track, fast);
-  bars.append(row);
-  addRow(benchBody, [title, ...KEYS.map(k => t[k].toFixed(1))]);
+  const series = KEYS.map(key => ({name: SERIES[key], color: key, value: t[key]}));
+  bars.append(Charts.barCase({title, description, series, max: t.scipy}));
+  addRow(benchBody, [title, ...KEYS.map(k => k === "cpu" ? `${t.cpu.toFixed(1)} (${t.cpuRange.map(v => v.toFixed(1)).join(" to ")})` : t[k].toFixed(1))]);
 }
-el("hero-gpu-image").textContent = times(image(1024).scipy / image(1024).gpu);
-el("hero-gpu-sweep").textContent = times(sweep.scipy / sweep.gpu);
-el("hero-cpu-image").textContent = times(image(1024).scipy / image(1024).cpu);
-{
-  const range = ([low, high]) => `${ms(low)} to ${ms(high)}`.replace(" ms to", " to");
-  const cpuSweep = TORCH.focus_sweep.results.find(r => r.environment === "cpu" && r.pipeline === ALL_TORCH);
-  el("spread").textContent = `PyTorch on the CPU varied between runs: ${range(imageOf("cpu", 512).torch_range)} per 512 px image, ${range(imageOf("cpu", 1024).torch_range)} per 1024 px image, and ${range(cpuSweep.sweep_range)} per sweep. On the GPU the three runs agreed within 1%.`;
+for (const [id, t, key] of [["hero-gpu-image", image(1024), "gpu"], ["hero-gpu-sweep", sweep, "gpu"], ["hero-cpu-image", image(1024), "cpu"]]) {
+  el(id).textContent = Charts.times(t.scipy / t[key]);
+  Charts.pairBars(el(id).parentElement, [{name: "scipy", color: "scipy", value: t.scipy}, {name: "PyTorch", color: key, value: t[key]}]);
 }
-
 el("host").textContent = `Measured with src/lithography.py --backend torch on ${TORCH.host}. ${TORCH.python}, torch ${TORCH.environments.cpu.torch} and ${TORCH.environments.cu134.torch}, numpy ${TORCH.packages.numpy}, scipy ${TORCH.packages.scipy} from PyPI, ${TORCH.date}.`;
 
 // Hero: the 16 aerial images of the focus sweep in a 4 × 4 grid

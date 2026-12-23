@@ -19,6 +19,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="charts.css">
 <style>
 /* Same look as index.html. Grey is scipy, blue is JAX on the CPU and green is
    JAX on the GPU, everywhere on the page. */
@@ -78,7 +79,7 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .hero-art canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(8, 110, 84, 0.55); }
 .hero-art figcaption { display: flex; justify-content: space-between; font-size: 0.8rem; color: var(--muted); }
 .hero .lead { font-size: 1.2rem; color: var(--muted); }
-.stats { display: grid; grid-template-columns: repeat(3, auto); justify-content: start; gap: 28px; margin-top: 8px; }
+.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 8px; }
 .stat b { display: block; font-size: 2.6rem; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
 .stat b.gpu { color: var(--gpu); }
 .stat b.cpu { color: var(--cpu); }
@@ -94,18 +95,6 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .step .lib b { font-weight: 600; color: var(--cpu); }
 
 /* Bar charts */
-.legend { display: flex; gap: 20px; font-size: 0.9rem; color: var(--muted); flex-wrap: wrap; }
-.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; }
-.bars { display: grid; gap: 28px; }
-.case { display: grid; grid-template-columns: 1fr 80px; gap: 4px 16px; align-items: center; }
-.case-name { grid-column: 1 / -1; font-weight: 600; }
-.case-desc { grid-column: 1 / -1; font-size: 0.85rem; color: var(--muted); margin-bottom: 4px; }
-.track { display: grid; gap: 5px; }
-.bar { height: 18px; border-radius: 0 4px 4px 0; display: flex; align-items: center; }
-.bar span { font-size: 0.8rem; margin-left: calc(100% + 8px); white-space: nowrap; color: var(--muted); }
-.bar.cpu span, .bar.gpu span { color: var(--ink); }
-.speedup { display: grid; gap: 5px; font-size: 1.35rem; font-weight: 800; text-align: right; letter-spacing: -0.02em; line-height: 18px; }
-.speedup span { height: 18px; }
 
 /* Wheel filename */
 .wheel { display: grid; gap: 16px; }
@@ -121,6 +110,10 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .diff { font-variant-ligatures: none; font-feature-settings: "calt" 0, "liga" 0; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 16px; overflow-x: auto; margin: 0; font-size: 0.8rem; line-height: 1.7; font-family: var(--mono); }
 .diff .del { color: #ff8f8f; }
 .diff .add { color: #6fe0b4; }
+.variants-table th, .variants-table td { text-align: left; }
+.variants-table .count { white-space: nowrap; }
+.variants-table .squares { --fill: var(--gpu); --missing: #d64545; width: 142px; }
+.variants-table small { margin-left: 10px; color: var(--muted); }
 td.fail { color: #d64545; font-weight: 600; }
 td.pass { color: var(--gpu); font-weight: 600; }
 
@@ -233,14 +226,15 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p>uv 0.14.0 picks the right variant for every target. It does not evaluate <code>variant_label</code> markers, so the <code>cu13</code> wheel installs without the CUDA plugin and JAX runs on the CPU, with no warning. This is <a href="https://github.com/astral-sh/uv/issues/23931">astral-sh/uv#23931</a>, which also affects the <code>scipy-openblas64</code> wheels on the main page.</p>
   <div class="card">
     <table class="variants-table">
-      <thead><tr><th>Target</th><th>Wheel selected</th><th>Packages installed</th><th>With the extra</th><th>Result</th></tr></thead>
+      <thead><tr><th>Target</th><th>Wheel selected</th><th>Compared with</th><th>Packages installed</th><th>Result</th></tr></thead>
       <tbody>
-        <tr><td><code>cpu.toml</code></td><td><code>null</code></td><td>6</td><td>6, <code>jax</code></td><td class="pass">passed</td></tr>
-        <tr><td><code>cuda13.toml</code></td><td><code>cu13</code></td><td>6</td><td>23, <code>jax[cuda13]</code></td><td class="fail">17 of 23 not installed</td></tr>
-        <tr><td>This host, detected</td><td><code>cu13</code></td><td>6</td><td>23, <code>jax[cuda13]</code></td><td class="fail">17 of 23 not installed</td></tr>
+        <tr><td><code>cpu.toml</code></td><td><code>null</code></td><td><code>jax</code></td><td class="count"><span data-squares="6/6"></span><small>6 of 6</small></td><td class="pass">passed</td></tr>
+        <tr><td><code>cuda13.toml</code></td><td><code>cu13</code></td><td><code>jax[cuda13]</code></td><td class="count"><span data-squares="6/23"></span><small>6 of 23</small></td><td class="fail">17 missing</td></tr>
+        <tr><td>This host, detected</td><td><code>cu13</code></td><td><code>jax[cuda13]</code></td><td class="count"><span data-squares="6/23"></span><small>6 of 23</small></td><td class="fail">17 missing</td></tr>
       </tbody>
     </table>
   </div>
+  <p class="muted small">Each square is one package which the extra installs. Filled squares were installed with the variant.</p>
   <p>The 17 are <code>jax-cuda13-plugin</code>, <code>jax-cuda13-pjrt</code> and 15 NVIDIA runtime wheels. Naming the plugin in the install command is the workaround: uv takes the <code>cu13</code> wheel from the variant index and the plugin with its packages from PyPI, and JAX runs on the GPU.</p>
   <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv venv --no-config --python 3.13
 uv pip install --config-file variants/jax.toml --only-binary :all: \
@@ -280,10 +274,10 @@ SCIPY_ARRAY_API=1 .venv/bin/python src/lithography.py --backend jax --compare-ba
 </main>
 <script src="data.js"></script>
 <script src="jax-data.js"></script>
+<script src="charts.js"></script>
 <script>
 "use strict";
 const ms = value => `${value < 100 ? value.toFixed(1) : Math.round(value).toLocaleString("en")} ms`;
-const times = value => `${value.toFixed(1)}×`;
 const el = id => document.getElementById(id);
 const make = (tag, className, text) => {
   const node = document.createElement(tag);
@@ -297,24 +291,10 @@ function addRow(tbody, cells) {
   tbody.append(tr);
 }
 
-// scipy does not use the GPU. Per image it is taken from the CPU environment.
-// For the sweep it is taken from the GPU environment, where it was faster, so
-// the speedups are the lower ones.
-const imageOf = (env, size) => JAX.per_image.results.find(r => r.environment === env && r.size === size);
-const image = size => ({
-  scipy: imageOf("cpu", size).scipy,
-  cpu: imageOf("cpu", size).jax,
-  gpu: imageOf("cuda13", size).jax,
-});
-const ALL_SCIPY = "SciPy modes, SciPy propagation", ALL_JAX = "JAX modes, JAX propagation";
-const sweepOf = (env, pipeline) => JAX.focus_sweep.results.find(r => r.environment === env && r.pipeline === pipeline).sweep;
-const sweep = {
-  scipy: sweepOf("cuda13", ALL_SCIPY),
-  cpu: sweepOf("cpu", ALL_JAX),
-  gpu: sweepOf("cuda13", ALL_JAX),
-};
+const {image, sweep} = jaxTimes();
 // Results chart
-const KEYS = ["scipy", "cpu", "gpu"];
+const SERIES = {scipy: "scipy, 1 FFT worker", cpu: "JAX on the CPU", gpu: "JAX on the GPU"};
+const KEYS = Object.keys(SERIES);
 const CASES = [
   ["One image, 512 px", "512 × 512 nm, step 3 only.", image(512)],
   ["One image, 1024 px", "1024 × 1024 nm, step 3 only.", image(1024)],
@@ -322,26 +302,16 @@ const CASES = [
 ];
 const bars = el("bars"), benchBody = document.querySelector("#bench-table tbody");
 for (const [title, description, t] of CASES) {
-  const row = make("div", "case");
-  const track = make("div", "track"), fast = make("div", "speedup");
-  for (const key of KEYS) {
-    const bar = make("div", `bar ${key}`);
-    bar.style.width = `${78 * t[key] / t.scipy}%`;
-    bar.style.background = `var(--${key})`;
-    bar.append(make("span", "mono", ms(t[key])));
-    track.append(bar);
-    const speedup = make("span", "", key === "scipy" ? "" : times(t.scipy / t[key]));
-    speedup.style.color = `var(--${key})`;
-    fast.append(speedup);
-  }
-  row.append(make("div", "case-name", title), make("div", "case-desc", description), track, fast);
-  bars.append(row);
+  const series = KEYS.map(key => ({name: SERIES[key], color: key, value: t[key]}));
+  bars.append(Charts.barCase({title, description, series, max: t.scipy}));
   addRow(benchBody, [title, ...KEYS.map(k => t[k].toFixed(1))]);
 }
-el("hero-gpu-image").textContent = times(image(1024).scipy / image(1024).gpu);
-el("hero-gpu-sweep").textContent = times(sweep.scipy / sweep.gpu);
-el("hero-cpu-image").textContent = times(image(1024).scipy / image(1024).cpu);
-el("baseline").textContent = `The scipy sweep is the one from the GPU environment. In the process that ran JAX on the CPU, the same scipy sweep took ${ms(sweepOf("cpu", ALL_SCIPY))}, which would make both JAX speedups larger.`;
+for (const [id, t, key] of [["hero-gpu-image", image(1024), "gpu"], ["hero-gpu-sweep", sweep, "gpu"], ["hero-cpu-image", image(1024), "cpu"]]) {
+  el(id).textContent = Charts.times(t.scipy / t[key]);
+  Charts.pairBars(el(id).parentElement, [{name: "scipy", color: "scipy", value: t.scipy}, {name: "JAX", color: key, value: t[key]}]);
+}
+const cpuEnvSweep = JAX.focus_sweep.results.find(r => r.environment === "cpu" && r.pipeline === "SciPy modes, SciPy propagation").sweep;
+el("baseline").textContent = `The scipy sweep is the one from the GPU environment. In the process that ran JAX on the CPU, the same scipy sweep took ${ms(cpuEnvSweep)}, which would make both JAX speedups larger.`;
 
 el("host").textContent = `Measured with src/lithography.py --backend jax on ${JAX.host}. ${JAX.python}, JAX ${JAX.environments.cpu.versions.jax}, numpy ${JAX.packages.numpy}, scipy ${JAX.packages.scipy} from PyPI, ${JAX.date}.`;
 
