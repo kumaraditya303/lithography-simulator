@@ -1,11 +1,12 @@
 {
-  "note": "Recorded results of `src/lithography_torch.py`, as reported in docs/pytorch.md, with the torch wheels from the indexes named on pytorch.org. Times are medians in milliseconds, in float64, with one SciPy FFT worker.",
-  "date": "2026-12-22",
+  "note": "Recorded results of `src/lithography.py --backend torch`, the shared implementation in src/simulator.py. Times are medians in milliseconds, in float64, with one SciPy FFT worker.",
+  "date": "2026-12-23",
   "host": "AMD Ryzen Threadripper 3970X (32 cores, 64 threads, AVX2), Linux 6.8; two GeForce RTX 2060 (6 GiB, SM 7.5), NVIDIA driver 615.71.10 (CUDA 13.4)",
   "python": "CPython 3.13.18",
   "packages": {
     "numpy": "2.5.4",
-    "scipy": "1.18.1"
+    "scipy": "1.18.1",
+    "array-api-compat": "1.16.0"
   },
   "environments": {
     "cpu": {
@@ -24,87 +25,133 @@
     }
   },
   "per_image": {
-    "note": "`--benchmark`, median of three runs. Per image, with the modes already built. `torch` keeps inputs and result on the device, `torch_with_copies` copies each mask in and each image out, and `torch_first_image` also copies the modes.",
+    "note": "`--compare-backends`, median of three runs. Per image, with the modes already built. `torch` keeps inputs and result on the device, `torch_with_copies` copies each mask in and each image out, and `torch_first_image` also copies the modes. `torch_range` is the lowest and highest of the three runs.",
     "results": [
       {
         "environment": "cpu",
         "size": 512,
-        "scipy": 131.4,
-        "torch": 68.1,
-        "torch_with_copies": 68.5,
-        "torch_first_image": 70.3
+        "scipy": 116.2,
+        "torch": 87.6,
+        "torch_with_copies": 80.9,
+        "torch_first_image": 146.9,
+        "torch_range": [
+          59.0,
+          104.8
+        ]
       },
       {
         "environment": "cpu",
         "size": 1024,
-        "scipy": 608.1,
-        "torch": 204.2,
-        "torch_with_copies": 201.2,
-        "torch_first_image": 207.5
+        "scipy": 533.9,
+        "torch": 215.1,
+        "torch_with_copies": 178.6,
+        "torch_first_image": 171.4,
+        "torch_range": [
+          189.2,
+          307.6
+        ]
       },
       {
         "environment": "cu134",
         "size": 512,
-        "scipy": 130.8,
-        "torch": 13.2,
-        "torch_with_copies": 13.8,
-        "torch_first_image": 87.6
+        "scipy": 103.5,
+        "torch": 13.6,
+        "torch_with_copies": 14.2,
+        "torch_first_image": 86.7,
+        "torch_range": [
+          13.6,
+          13.7
+        ]
       },
       {
         "environment": "cu134",
         "size": 1024,
-        "scipy": 605.6,
-        "torch": 43.9,
-        "torch_with_copies": 47.2,
-        "torch_first_image": 55.4
+        "scipy": 537.1,
+        "torch": 47.9,
+        "torch_with_copies": 52.3,
+        "torch_first_image": 59.6,
+        "torch_range": [
+          47.8,
+          47.9
+        ]
       }
     ]
   },
   "focus_sweep": {
-    "note": "`--focus-sweep`, median of two runs. 16 focus values at 512 px, new modes for every focus value. `modes` is the part of a sweep spent building them.",
+    "note": "`--focus-sweep`, median of three runs. 16 focus values at 512 px, new modes for every focus value. `modes` is the part of a sweep spent building them. `sweep_range` is the fastest and slowest single sweep of the three runs.",
     "results": [
       {
         "environment": "cpu",
         "pipeline": "SciPy modes, SciPy propagation",
-        "sweep": 3194.5,
-        "modes": 1339.2,
-        "first_sweep": 3283.3
+        "sweep": 3387.4,
+        "modes": 1457.3,
+        "first_sweep": 3408.5,
+        "sweep_range": [
+          3204,
+          3478
+        ]
       },
       {
         "environment": "cpu",
         "pipeline": "SciPy modes, PyTorch propagation",
-        "sweep": 3828.5,
-        "modes": 1620.6,
-        "first_sweep": 3786.8
+        "sweep": 4109.2,
+        "modes": 1543.2,
+        "first_sweep": 4272.4,
+        "sweep_range": [
+          3682,
+          4474
+        ]
       },
       {
         "environment": "cpu",
         "pipeline": "PyTorch modes, PyTorch propagation",
-        "sweep": 1152.4,
-        "modes": 208.4,
-        "first_sweep": 830.2
+        "sweep": 1791.4,
+        "modes": 314.6,
+        "first_sweep": 1805.2,
+        "sweep_range": [
+          1220,
+          2133
+        ]
       },
       {
         "environment": "cu134",
         "pipeline": "SciPy modes, SciPy propagation",
-        "sweep": 3171.7,
-        "modes": 1443.1,
-        "first_sweep": 3143.3
+        "sweep": 3369.9,
+        "modes": 1444.2,
+        "first_sweep": 3434.4,
+        "sweep_range": [
+          3226,
+          3467
+        ]
       },
       {
         "environment": "cu134",
         "pipeline": "SciPy modes, PyTorch propagation",
-        "sweep": 2498.9,
-        "modes": 2236.7,
-        "first_sweep": 2489.3
+        "sweep": 2446.1,
+        "modes": 2176.0,
+        "first_sweep": 2494.4,
+        "sweep_range": [
+          2413,
+          2639
+        ]
       },
       {
         "environment": "cu134",
         "pipeline": "PyTorch modes, PyTorch propagation",
-        "sweep": 437.5,
-        "modes": 220.0,
-        "first_sweep": 592.2
+        "sweep": 452.8,
+        "modes": 230.9,
+        "first_sweep": 616.1,
+        "sweep_range": [
+          452,
+          455
+        ]
       }
     ]
+  },
+  "accuracy": {
+    "note": "Every timed image is checked against the NumPy image before a time is reported.",
+    "rtol": 1e-14,
+    "atol": 1e-15,
+    "max_abs_error": 5.551115123125783e-16
   }
 }

@@ -138,9 +138,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <div class="hero-top">
   <div class="hero-text">
   <h1>The lithography simulator with PyTorch</h1>
-  <p>This report describes the earlier separate PyTorch implementation. The shared implementation now uses <code>src/lithography.py --backend torch</code>; see the <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-xp.md">current instructions</a>.</p>
   <p class="lead">PyTorch is a Python library for tensors, mostly used for machine learning. It also has FFTs and linear algebra in double precision, which run on the CPU or on a GPU. The build of <code>torch</code> that is installed decides which.</p>
-  <p class="lead">This page compares the simulator's scipy code with the same steps written with PyTorch, on the CPU and on an NVIDIA GPU, using the wheels from PyTorch's own package indexes.</p>
+  <p class="lead">This page compares the simulator's scipy code with the same steps run by PyTorch, on the CPU and on an NVIDIA GPU, using the wheels from PyTorch's own package indexes.</p>
   <div class="stats">
     <div class="stat"><b class="gpu" id="hero-gpu-image"></b><span>one image at 1024 px, GPU</span></div>
     <div class="stat"><b class="gpu" id="hero-gpu-sweep"></b><span>focus sweep, GPU</span></div>
@@ -163,13 +162,13 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <section id="pytorch">
   <h2>PyTorch</h2>
   <p>The simulator has three steps. It builds the TCC matrix from the light source and the lens, takes the leading eigenvectors of the TCC as coherent modes, and filters the mask with each mode to get the aerial image. The <a href="index.html#simulation">walkthrough</a> explains each step.</p>
-  <p><code>src/simulator_torch.py</code> has the same steps written with PyTorch, in float64 and complex128 like the scipy code. Nothing is compiled. PyTorch runs each operation as it is called.</p>
+  <p><code>src/simulator.py</code> has one implementation of these steps for numpy, JAX and PyTorch. It is written against an array namespace, and <code>--backend torch</code> runs it with PyTorch tensors, in float64 and complex128 like the scipy code. Nothing is compiled. PyTorch runs each operation as it is called.</p>
   <div class="steps">
-    <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">One matrix product over all source points.</span><span class="lib"><span>numpy, BLAS</span><b>torch</b></span></div>
+    <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">Matrix products over the source points, 128 at a time.</span><span class="lib"><span>numpy, BLAS</span><b>torch</b></span></div>
     <div class="card step"><span class="n">2</span><h3>Coherent modes</h3><span class="muted"><code>eigh</code> computes every eigenvector. scipy is asked for the leading 25 only.</span><span class="lib"><span>scipy, LAPACK</span><b>torch.linalg</b></span></div>
-    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">One inverse FFT for each of the 24 modes.</span><span class="lib"><span>scipy.fft</span><b>torch.fft</b></span></div>
+    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">One inverse FFT for each of the 24 modes.</span><span class="lib"><span>scipy.fft</span><b>scipy.fft on torch.fft</b></span></div>
   </div>
-  <p>By default steps 1 and 2 still run with numpy and scipy, and only step 3 uses PyTorch. In the focus sweep below, the modes are also built with PyTorch.</p>
+  <p>The one-image cases below time step 3 only, with the same modes for scipy and PyTorch. In the focus sweep, PyTorch runs all three steps. Every timed image is checked against the numpy image, and the largest difference was 6e-16.</p>
 </section>
 
 <section id="results">
@@ -183,7 +182,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     </div>
     <div class="bars" id="bars"></div>
   </div>
-  <p class="muted small">One image: median of 5 passes over four masks through the same 24 modes, with the modes already built, then the median of three runs. Focus sweep: median of 5 sweeps after the first, then the median of two runs. Bars are scaled within each case.</p>
+  <p class="muted small">One image: median of 5 passes over four masks through the same 24 modes, with the modes already built, then the median of three runs. Focus sweep: median of 5 sweeps after the first, then the median of three runs. Bars are scaled within each case.</p>
+  <p class="muted small" id="spread"></p>
   <details>
     <summary>Show as a table</summary>
     <table id="bench-table"><thead><tr><th>Case</th><th>scipy (ms)</th><th>PyTorch CPU (ms)</th><th>PyTorch GPU (ms)</th></tr></thead><tbody></tbody></table>
@@ -198,14 +198,15 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <section id="running">
   <h2>Running it</h2>
   <p>On the CPU:</p>
-  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run <span class="opt">--no-config --index</span> <span class="url">https://download.pytorch.org/whl/cpu</span> \
-    src/lithography_torch.py <span class="opt">--benchmark --device</span> cpu</pre></div>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>SCIPY_ARRAY_API=1 uv run <span class="opt">--no-config --with</span> torch <span class="opt">--index</span> <span class="url">https://download.pytorch.org/whl/cpu</span> \
+    src/lithography.py <span class="opt">--backend</span> torch <span class="opt">--compare-backends --device</span> cpu</pre></div>
   <p>On an NVIDIA GPU with a CUDA 13.4 driver:</p>
-  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run <span class="opt">--no-config --reinstall-package</span> torch <span class="opt">--index</span> <span class="url">https://download.pytorch.org/whl/cu134</span> \
-    src/lithography_torch.py <span class="opt">--benchmark --device</span> cuda</pre></div>
-  <p class="muted"><code>--focus-sweep</code> runs the focus sweep, and <code>--self-test</code> checks the PyTorch images against scipy. <code>--device auto</code> uses the GPU when it can and falls back to the CPU otherwise.</p>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>SCIPY_ARRAY_API=1 uv run <span class="opt">--no-config --with</span> torch <span class="opt">--index</span> <span class="url">https://download.pytorch.org/whl/cu134</span> \
+    src/lithography.py <span class="opt">--backend</span> torch <span class="opt">--compare-backends --device</span> cuda</pre></div>
+  <p class="muted"><code>--compare-backends</code> times one image, <code>--focus-sweep</code> runs the focus sweep, and <code>--self-test</code> checks the PyTorch images against numpy. <code>SCIPY_ARRAY_API=1</code> lets scipy 1.18 take PyTorch tensors. <code>--device auto</code> uses the GPU when it can and falls back to the CPU otherwise.</p>
   <div class="links">
-    <a class="link-button" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/pytorch.md">Full report</a>
+    <a class="link-button" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-xp.md">The shared implementation</a>
+    <a class="link-button secondary" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/pytorch.md">Report on the earlier PyTorch code</a>
     <a class="link-button secondary" href="index.html">Back to the walkthrough</a>
   </div>
 </section>
@@ -277,8 +278,13 @@ for (const [title, description, t] of CASES) {
 el("hero-gpu-image").textContent = times(image(1024).scipy / image(1024).gpu);
 el("hero-gpu-sweep").textContent = times(sweep.scipy / sweep.gpu);
 el("hero-cpu-image").textContent = times(image(1024).scipy / image(1024).cpu);
+{
+  const range = ([low, high]) => `${ms(low)} to ${ms(high)}`.replace(" ms to", " to");
+  const cpuSweep = TORCH.focus_sweep.results.find(r => r.environment === "cpu" && r.pipeline === ALL_TORCH);
+  el("spread").textContent = `PyTorch on the CPU varied between runs: ${range(imageOf("cpu", 512).torch_range)} per 512 px image, ${range(imageOf("cpu", 1024).torch_range)} per 1024 px image, and ${range(cpuSweep.sweep_range)} per sweep. On the GPU the three runs agreed within 1%.`;
+}
 
-el("host").textContent = `Measured with src/lithography_torch.py on ${TORCH.host}. ${TORCH.python}, torch ${TORCH.environments.cpu.torch} and ${TORCH.environments.cu134.torch}, numpy ${TORCH.packages.numpy}, scipy ${TORCH.packages.scipy} from PyPI, ${TORCH.date}.`;
+el("host").textContent = `Measured with src/lithography.py --backend torch on ${TORCH.host}. ${TORCH.python}, torch ${TORCH.environments.cpu.torch} and ${TORCH.environments.cu134.torch}, numpy ${TORCH.packages.numpy}, scipy ${TORCH.packages.scipy} from PyPI, ${TORCH.date}.`;
 
 // Hero: the 16 aerial images of the focus sweep in a 4 × 4 grid
 document.fonts.ready.then(function hero() {

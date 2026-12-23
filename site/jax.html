@@ -147,7 +147,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <div class="hero-text">
   <h1>The lithography simulator with JAX</h1>
   <p class="lead">JAX is a Python library for array computing. Its API follows numpy, and it compiles Python functions with XLA into programs for the CPU or a GPU. The same code runs on either. Which one is used depends on whether JAX's CUDA plugin is installed.</p>
-  <p class="lead">This page compares the simulator's scipy code with the same steps written in JAX, on the CPU and on an NVIDIA GPU. It also covers an experiment in installing the right JAX for each machine with wheel variants.</p>
+  <p class="lead">This page compares the simulator's scipy code with the same steps run by JAX, on the CPU and on an NVIDIA GPU. It also covers an experiment in installing the right JAX for each machine with wheel variants.</p>
   <div class="stats">
     <div class="stat"><b class="gpu" id="hero-gpu-image"></b><span>one image at 1024 px, GPU</span></div>
     <div class="stat"><b class="gpu" id="hero-gpu-sweep"></b><span>focus sweep, GPU</span></div>
@@ -170,13 +170,13 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <section id="jax">
   <h2>JAX</h2>
   <p>The simulator has three steps. It builds the TCC matrix from the light source and the lens, takes the leading eigenvectors of the TCC as coherent modes, and filters the mask with each mode to get the aerial image. The <a href="index.html#simulation">walkthrough</a> explains each step.</p>
-  <p><code>src/simulator_jax.py</code> writes the steps with JAX, in float64 and complex128 like the scipy code. With <code>jax.jit</code>, step 3 is one compiled function which loops over the 24 modes with <code>lax.scan</code>.</p>
+  <p><code>src/simulator.py</code> has one implementation of these steps for numpy, JAX and PyTorch. It is written against an array namespace, and <code>--backend jax</code> runs it with JAX arrays, in float64 and complex128 like the scipy code. With <code>jax.jit</code>, step 3 is one compiled function which loops over the 24 modes with <code>lax.scan</code>.</p>
   <div class="steps">
-    <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">One matrix product over all source points.</span><span class="lib"><span>numpy, BLAS</span><b>jax.numpy</b></span></div>
-    <div class="card step"><span class="n">2</span><h3>Coherent modes</h3><span class="muted"><code>eigh</code> computes every eigenvector. scipy is asked for the leading 25 only.</span><span class="lib"><span>scipy, LAPACK</span><b>jax.numpy.linalg</b></span></div>
-    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">The FFTs for all 24 modes run in one compiled function.</span><span class="lib"><span>scipy.fft</span><b>jax.numpy.fft</b></span></div>
+    <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">Matrix products over the source points, 128 at a time.</span><span class="lib"><span>numpy, BLAS</span><b>jax.numpy</b></span></div>
+    <div class="card step"><span class="n">2</span><h3>Coherent modes</h3><span class="muted"><code>eigh</code> computes every eigenvector. scipy is asked for the leading 25 only.</span><span class="lib"><span>scipy, LAPACK</span><b>jax.scipy.linalg</b></span></div>
+    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">The FFTs for all 24 modes run in one compiled function.</span><span class="lib"><span>scipy.fft</span><b>scipy.fft on jax.numpy.fft</b></span></div>
   </div>
-  <p>By default steps 1 and 2 still run with numpy and scipy, and only step 3 uses JAX. In the focus sweep below, the modes are also built with JAX.</p>
+  <p>The one-image cases below time step 3 only, with the same modes for scipy and JAX. In the focus sweep, JAX runs all three steps. Every timed image is checked against the numpy image, and the largest difference was 6e-16.</p>
 </section>
 
 <section id="results">
@@ -190,7 +190,8 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     </div>
     <div class="bars" id="bars"></div>
   </div>
-  <p class="muted small">One image: median of 5 passes over four masks through the same 24 modes, with the modes already built, then the median of three runs. Focus sweep: median of 5 sweeps after the first, then the middle of two runs. Bars are scaled within each case.</p>
+  <p class="muted small">One image: median of 5 passes over four masks through the same 24 modes, with the modes already built, then the median of three runs. Focus sweep: median of 5 sweeps after the first, then the median of three runs. Bars are scaled within each case.</p>
+  <p class="muted small" id="baseline"></p>
   <details>
     <summary>Show as a table</summary>
     <table id="bench-table"><thead><tr><th>Case</th><th>scipy (ms)</th><th>JAX CPU (ms)</th><th>JAX GPU (ms)</th></tr></thead><tbody></tbody></table>
@@ -227,21 +228,24 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv venv --no-config --python 3.13
 uv pip install --config-file variants/jax.toml --only-binary :all: \
     --variants-target variants/jax/targets/cuda13.toml \
-    jax "jax-cuda13-plugin[with-cuda]" numpy scipy
-.venv/bin/python src/lithography_jax.py --benchmark --device cuda</pre></div>
+    jax "jax-cuda13-plugin[with-cuda]" numpy scipy array-api-compat
+SCIPY_ARRAY_API=1 .venv/bin/python src/lithography.py --backend jax --compare-backends --device cuda</pre></div>
 </section>
 
 <section id="running">
   <h2>Running it</h2>
   <p><b>The <code>jax</code> variant wheels are not published yet.</b> The results above were measured with them, so the variant install can't be reproduced from published wheels. <code>variants/jax/repack.py</code> builds them locally from the <code>jax</code> wheel on PyPI, and the <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-variants.md#building-them">report</a> has the steps.</p>
-  <p>The commands below use <code>jax</code> and <code>jax[cuda13]</code> from PyPI, which were timed alongside and gave the same figures.</p>
+  <p>The commands below use <code>jax</code> and <code>jax[cuda13]</code> from PyPI. They install the same versions of jaxlib and the CUDA plugin, and were not timed again for these results.</p>
   <p>On the CPU:</p>
-  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --no-config src/lithography_jax.py --benchmark --device cpu</pre></div>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>SCIPY_ARRAY_API=1 uv run --no-config --with jax \
+    src/lithography.py --backend jax --compare-backends --device cpu</pre></div>
   <p>On an NVIDIA GPU with a CUDA 13 driver:</p>
-  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --no-config --with "jax[cuda13]" src/lithography_jax.py --benchmark --device cuda</pre></div>
-  <p class="muted"><code>--focus-sweep</code> runs the focus sweep, and <code>--self-test</code> checks the JAX images against scipy. <code>--device auto</code> uses the GPU if JAX has one and otherwise falls back to the CPU.</p>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre>SCIPY_ARRAY_API=1 uv run --no-config --with "jax[cuda13]" \
+    src/lithography.py --backend jax --compare-backends --device cuda</pre></div>
+  <p class="muted"><code>--compare-backends</code> times one image, <code>--focus-sweep</code> runs the focus sweep, and <code>--self-test</code> checks the JAX images against numpy. <code>SCIPY_ARRAY_API=1</code> lets scipy 1.18 take JAX arrays. <code>--device auto</code> uses the GPU if JAX has one and otherwise falls back to the CPU.</p>
   <div class="links">
-    <a class="link-button" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-variants.md">Full report</a>
+    <a class="link-button" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-xp.md">The shared implementation</a>
+    <a class="link-button secondary" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-variants.md">Report on the wheel variants</a>
     <a class="link-button secondary" href="index.html">Back to the walkthrough</a>
   </div>
 </section>
@@ -270,8 +274,9 @@ function addRow(tbody, cells) {
   tbody.append(tr);
 }
 
-// scipy is taken from the CPU environment, as in docs/jax-variants.md; it does
-// not use the GPU.
+// scipy does not use the GPU. Per image it is taken from the CPU environment.
+// For the sweep it is taken from the GPU environment, where it was faster, so
+// the speedups are the lower ones.
 const imageOf = (env, size) => JAX.per_image.results.find(r => r.environment === env && r.size === size);
 const image = size => ({
   scipy: imageOf("cpu", size).scipy,
@@ -281,7 +286,7 @@ const image = size => ({
 const ALL_SCIPY = "SciPy modes, SciPy propagation", ALL_JAX = "JAX modes, JAX propagation";
 const sweepOf = (env, pipeline) => JAX.focus_sweep.results.find(r => r.environment === env && r.pipeline === pipeline).sweep;
 const sweep = {
-  scipy: sweepOf("cpu", ALL_SCIPY),
+  scipy: sweepOf("cuda13", ALL_SCIPY),
   cpu: sweepOf("cpu", ALL_JAX),
   gpu: sweepOf("cuda13", ALL_JAX),
 };
@@ -313,8 +318,9 @@ for (const [title, description, t] of CASES) {
 el("hero-gpu-image").textContent = times(image(1024).scipy / image(1024).gpu);
 el("hero-gpu-sweep").textContent = times(sweep.scipy / sweep.gpu);
 el("hero-cpu-image").textContent = times(image(1024).scipy / image(1024).cpu);
+el("baseline").textContent = `The scipy sweep is the one from the GPU environment. In the process that ran JAX on the CPU, the same scipy sweep took ${ms(sweepOf("cpu", ALL_SCIPY))}, which would make both JAX speedups larger.`;
 
-el("host").textContent = `Measured with src/lithography_jax.py on ${JAX.host}. ${JAX.python}, JAX ${JAX.environments.cpu.versions.jax}, numpy ${JAX.packages.numpy}, scipy ${JAX.packages.scipy} from PyPI, ${JAX.date}.`;
+el("host").textContent = `Measured with src/lithography.py --backend jax on ${JAX.host}. ${JAX.python}, JAX ${JAX.environments.cpu.versions.jax}, numpy ${JAX.packages.numpy}, scipy ${JAX.packages.scipy} from PyPI, ${JAX.date}.`;
 
 // Hero: the 16 aerial images of the focus sweep in a 4 × 4 grid
 (function hero() {
