@@ -42,6 +42,32 @@ Changed:
 
 ## Reference data
 
+On the `jax-xp` branch the optical formulas are shared between NumPy, JAX, and PyTorch.
+The pupil uses functional array expressions, TCC contractions use matrix
+products, and propagation pads modes instead of assigning array slices.
+Sampling, normalization, and physical conventions are unchanged. A small
+eigensolver wrapper delegates to SciPy for NumPy and to `jax.scipy.linalg.eigh`
+for JAX or `torch.linalg.eigh` for PyTorch; FFTs use SciPy's native backend dispatch.
+See [the implementation and accuracy checks](jax-xp.md). The reference data
+below have not been regenerated for this refactoring.
+
+### Frozen local implementation
+
+[`tests/reference_impl/`](../tests/reference_impl/README.md) contains exact
+copies of this repository's `src/simulator.py` and `src/lithography.py` at
+revision `2ddc8b917e45e4fdb0a8abc19bfe7f3ba44b06f3`, the `main` revision before
+the shared-backend refactor. These are the original local NumPy/SciPy
+implementation and CLI, including the adaptations listed above, rather than
+the unmodified Terminal-Bench-Science file.
+
+The live comparison tests use that independent implementation for expected
+images, with `rtol=1e-14`, `atol=1e-15`. The frozen model is itself checked
+against the stored upstream images. Keep backend changes in `src/`; any
+intentional reference update must record its source and reason in the
+reference directory's README.
+
+### Stored upstream images
+
 `tests/reference.npz` holds images computed by the unmodified upstream file. To
 regenerate it, or to also compare directly at 256 and 1024 pixels:
 

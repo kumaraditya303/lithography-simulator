@@ -138,6 +138,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <div class="hero-top">
   <div class="hero-text">
   <h1>The lithography simulator with PyTorch</h1>
+  <p>This report describes the earlier separate PyTorch implementation. The shared implementation now uses <code>src/lithography.py --backend torch</code>; see the <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-xp.md">current instructions</a>.</p>
   <p class="lead">PyTorch is a Python library for tensors, mostly used for machine learning. It also has FFTs and linear algebra in double precision, which run on the CPU or on a GPU. The build of <code>torch</code> that is installed decides which.</p>
   <p class="lead">This page compares the simulator's scipy code with the same steps written with PyTorch, on the CPU and on an NVIDIA GPU, using the wheels from PyTorch's own package indexes.</p>
   <div class="stats">

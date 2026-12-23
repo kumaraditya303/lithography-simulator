@@ -1,6 +1,7 @@
 lithography-uv
 
-src/simulator.py contains code adapted from Terminal-Bench-Science
+src/simulator.py and tests/reference_impl/simulator.py contain code adapted
+from Terminal-Bench-Science
 Copyright 2026 Harbor Framework Team
 Licensed under the Apache License, Version 2.0 (see LICENSE)
 
@@ -9,3 +10,4 @@ Revision: d062d18d3fc276b10f02eaaff4a448d9728360f6
 Path:     tasks/physical-sciences/physics/inverse-lithography/environment/simulator.py
 
 The adapted file has been modified. docs/provenance.md describes the changes.
+tests/reference_impl/README.md identifies the frozen pre-refactor copies.

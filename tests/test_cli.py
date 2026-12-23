@@ -105,3 +105,42 @@ def test_rejects_pickled_mask(tmp_path):
     np.save(path, np.array([[{}]], dtype=object))
     result = run("--mask-file", path, check=False)
     assert result.returncode == 2 and "allow_pickle" in result.stderr
+
+
+@pytest.mark.parametrize("backend, jit", [("jax", True), ("jax", False), ("torch", False)])
+def test_backend_uses_shared_cli_and_outputs(tmp_path, backend, jit):
+    pytest.importorskip(backend)
+    output = tmp_path / "jax-run"
+    options = ["--no-jit"] if backend == "jax" and not jit else []
+    run(*SMALL, "--backend", backend, "--device", "cpu", "--focus-nm", 0, 60,
+        "--repeat", 2, "--output-dir", output, *options)
+    environment = json.loads((output / "environment.json").read_text())
+    assert environment["execution"]["backend"] == ("jax.numpy" if backend == "jax" else "torch")
+    assert environment["execution"]["jit"] is jit
+    assert backend in environment["packages"]
+    mask = np.load(output / "mask.npy")
+    summary = json.loads((output / "summary.json").read_text())
+    for entry in summary["results"]:
+        reference = sim.simulate_aerial_image(
+            mask, sim.OpticalConfig(pixel_size_nm=8., defocus_nm=entry["focus_nm"]))
+        np.testing.assert_allclose(np.load(output / entry["aerial"]), reference,
+                                   rtol=1e-14, atol=1e-15)
+    timings = json.loads((output / "timings.json").read_text())
+    for entry in timings["runs"]:
+        cold, warm = entry["samples"]
+        assert (cold["mode_cache"], warm["mode_cache"]) == ("miss", "hit")
+        assert cold["phases"]["mode_build"] > 0
+        assert warm["phases"]["propagation"] > 0
+        assert "mode_build" not in warm["phases"]
+
+
+@pytest.mark.parametrize("backend", ["jax", "torch"])
+def test_backend_comparison_cli(backend):
+    pytest.importorskip(backend)
+    result = run("--backend", backend, "--compare-backends", "--sizes", 512,
+                 "--repeat", 1, "--json")
+    report = json.loads(result.stdout)
+    assert report["environment"]["execution"]["backend"] == ("jax.numpy" if backend == "jax" else "torch")
+    row, = report["rows"]
+    assert row["accuracy_rtol"] == 1e-14 and row["within_tolerance"]
+    assert row["backend_resident_ms"] > 0

@@ -39,7 +39,7 @@ def test_matches_upstream_reference(name):
     assert sim._cached_modes(size, config).truncation_gap > 1e-5
     actual = sim.simulate_aerial_image(case_mask(name), config)
     with np.load(REFERENCE) as reference:
-        np.testing.assert_allclose(actual, reference[name], **TOLERANCE)
+        np.testing.assert_allclose(actual, reference[name], rtol=1e-14, atol=1e-15)
 
 
 @pytest.mark.skipif(
