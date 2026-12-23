@@ -1,6 +1,7 @@
 """Device backends use the same simulator kernels and match NumPy results."""
 
 from dataclasses import replace
+from functools import partial
 import subprocess
 import sys
 
@@ -16,10 +17,12 @@ TOLERANCE = {"rtol": 1e-14, "atol": 1e-15}
 @pytest.fixture(params=[
     pytest.param(("jax", "cpu", False), id="jax-cpu-eager"),
     pytest.param(("jax", "cpu", True), id="jax-cpu-jit"),
-    pytest.param(("torch", "cpu", False), id="torch-cpu"),
+    pytest.param(("torch", "cpu", False), id="torch-cpu-eager"),
+    pytest.param(("torch", "cpu", True), id="torch-cpu-jit"),
     pytest.param(("jax", "cuda", False), id="jax-cuda-eager"),
     pytest.param(("jax", "cuda", True), id="jax-cuda-jit"),
-    pytest.param(("torch", "cuda", False), id="torch-cuda"),
+    pytest.param(("torch", "cuda", False), id="torch-cuda-eager"),
+    pytest.param(("torch", "cuda", True), id="torch-cuda-jit"),
 ])
 def execution(request):
     backend, device, jit = request.param
@@ -34,10 +37,13 @@ def execution(request):
 
 
 def compiled(function, execution):
-    if execution["jit"]:
-        import jax
-        return jax.jit(function)
-    return function
+    if not execution["jit"]:
+        return function
+    if sim.is_torch_namespace(execution["xp"]):
+        import torch
+        return torch.compile(function)
+    import jax
+    return jax.jit(function)
 
 
 @pytest.fixture(autouse=True)
@@ -229,11 +235,25 @@ def test_readonly_transfers_and_conjugate_host_views(execution):
         np.testing.assert_array_equal(sim.to_numpy(native), [100., 3. - 4.j])
 
 
-def test_torch_jit_is_explicitly_unsupported():
-    pytest.importorskip("torch")
+def test_torch_jit_compiles_each_kernel_as_one_graph():
+    """A graph break would leave part of a kernel running eagerly."""
+    torch = pytest.importorskip("torch")
     xp, target = sim.array_backend("torch", "cpu")
-    with pytest.raises(ValueError, match="jit=False"):
-        sim.coherent_modes(64, CONFIG, xp=xp, device=target, jit=True)
+    frequencies, _ = sim._kernel_grid(64, CONFIG)
+    source, area = sim._source_samples(CONFIG)
+    build = partial(sim._build_modes, xp=xp, batch_size=CONFIG.source_batch_size,
+                    mode_count=CONFIG.mode_count)
+    values, modes = sim.coherent_modes(64, CONFIG, xp=xp, device=target)
+    calls = (
+        (build, (sim.asarray(frequencies, xp=xp, device=target),
+                 sim.asarray(source, xp=xp, device=target), area, CONFIG.wavelength_nm,
+                 CONFIG.numerical_aperture, CONFIG.medium_index,
+                 sim._defocus_coefficient(CONFIG))),
+        (partial(sim._propagate, xp=xp), (xp.ones((64, 64), dtype=xp.float64), values, modes)),
+    )
+    for function, args in calls:
+        explanation = torch._dynamo.explain(function)(*args)
+        assert explanation.graph_count == 1 and explanation.graph_break_count == 0
 
 
 @pytest.mark.parametrize("backend, device", [("numpy", "cuda"), ("other", "cpu")])

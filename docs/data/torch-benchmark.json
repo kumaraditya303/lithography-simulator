@@ -148,6 +148,114 @@
       }
     ]
   },
+  "compiled": {
+    "note": "`--jit` against `--no-jit`: the same kernels with and without `torch.compile` at its default settings, measured in one later session on the same day, with PyTorch calling torch.fft directly. Median of three runs, and `*_range` is the lowest and highest of the three. `eager` here is not the `torch` figure above, which was recorded earlier.",
+    "per_image": {
+      "note": "`--compare-backends`, inputs and result kept on the device. `first_image_empty_cache` is one run with an empty TORCHINDUCTOR_CACHE_DIR, and `first_image_cached` is the mean of two later processes that reuse PyTorch's on-disk compile cache.",
+      "results": [
+        {
+          "environment": "cpu",
+          "size": 512,
+          "eager": 111.7,
+          "eager_range": [
+            78.2,
+            125.1
+          ],
+          "compiled": 57.6,
+          "compiled_range": [
+            55.0,
+            71.0
+          ],
+          "first_image_empty_cache": 6668.0,
+          "first_image_cached": 2217.5
+        },
+        {
+          "environment": "cpu",
+          "size": 1024,
+          "eager": 225.4,
+          "eager_range": [
+            221.6,
+            235.4
+          ],
+          "compiled": 130.9,
+          "compiled_range": [
+            122.4,
+            306.6
+          ],
+          "first_image_empty_cache": 6777.0,
+          "first_image_cached": 930.6
+        },
+        {
+          "environment": "cu134",
+          "size": 512,
+          "eager": 13.6,
+          "eager_range": [
+            13.6,
+            13.6
+          ],
+          "compiled": 12.0,
+          "compiled_range": [
+            11.9,
+            12.1
+          ],
+          "first_image_empty_cache": 10368.0,
+          "first_image_cached": 2378.7
+        },
+        {
+          "environment": "cu134",
+          "size": 1024,
+          "eager": 47.9,
+          "eager_range": [
+            47.9,
+            47.9
+          ],
+          "compiled": 42.3,
+          "compiled_range": [
+            42.2,
+            42.3
+          ],
+          "first_image_empty_cache": 11153.0,
+          "first_image_cached": 715.4
+        }
+      ]
+    },
+    "focus_sweep": {
+      "note": "`--focus-sweep`, PyTorch modes and PyTorch propagation. `*_modes` is the part of a sweep spent building the modes.",
+      "results": [
+        {
+          "environment": "cpu",
+          "eager": 1582.4,
+          "eager_range": [
+            1524.3,
+            1705.2
+          ],
+          "compiled": 876.2,
+          "compiled_range": [
+            846.1,
+            1626.2
+          ],
+          "eager_modes": 307.8,
+          "compiled_modes": 257.5
+        },
+        {
+          "environment": "cu134",
+          "eager": 453.9,
+          "eager_range": [
+            452.3,
+            454.8
+          ],
+          "compiled": 417.5,
+          "compiled_range": [
+            415.4,
+            427.8
+          ],
+          "eager_modes": 232.2,
+          "compiled_modes": 224.3
+        }
+      ]
+    },
+    "max_abs_error": 6.106226635438361e-16
+  },
   "accuracy": {
     "note": "Every timed image is checked against the NumPy image before a time is reported.",
     "rtol": 1e-14,

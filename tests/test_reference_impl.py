@@ -23,8 +23,10 @@ def cold_caches():
 
 @pytest.fixture(params=[
     pytest.param(("numpy", "cpu", False), id="numpy"),
-    pytest.param(("torch", "cpu", False), id="torch-cpu"),
-    pytest.param(("torch", "cuda", False), id="torch-cuda"),
+    pytest.param(("torch", "cpu", False), id="torch-cpu-eager"),
+    pytest.param(("torch", "cpu", True), id="torch-cpu-jit"),
+    pytest.param(("torch", "cuda", False), id="torch-cuda-eager"),
+    pytest.param(("torch", "cuda", True), id="torch-cuda-jit"),
     pytest.param(("jax", "cpu", False), id="jax-cpu-eager"),
     pytest.param(("jax", "cpu", True), id="jax-cpu-jit"),
     pytest.param(("jax", "cuda", False), id="jax-cuda-eager"),

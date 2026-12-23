@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The lithography simulator with PyTorch</title>
-<meta name="claude:search" content="How the lithography simulator runs with PyTorch on the CPU and on an NVIDIA GPU, compared with scipy: per-image and focus sweep timings, with the CPU and CUDA 13.4 wheels from the PyTorch package indexes installed by uv.">
+<meta name="claude:search" content="How the lithography simulator runs with PyTorch on the CPU and on an NVIDIA GPU, compared with scipy: per-image and focus sweep timings as bar charts, eager and compiled with torch.compile, with the CPU and CUDA 13.4 wheels from the PyTorch package indexes installed by uv.">
 <meta name="description" content="The lithography simulator run with PyTorch on the CPU and on an NVIDIA GPU, compared with scipy, with the wheels from PyTorch's own package indexes.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="The lithography simulator with PyTorch">
@@ -95,7 +95,8 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 .step .lib { font: 0.8rem var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; display: grid; gap: 2px; }
 .step .lib b { font-weight: 600; color: var(--cpu); }
 
-/* Bar charts */
+/* Bar charts: the eager bar is a tint of its device's colour */
+:root { --cpu-eager: color-mix(in srgb, var(--cpu) 38%, var(--surface)); --gpu-eager: color-mix(in srgb, var(--gpu) 38%, var(--surface)); }
 
 /* Tables */
 details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
@@ -158,6 +159,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <nav class="toc" aria-label="Sections">
     <a href="#pytorch">PyTorch</a>
     <a href="#results">Results</a>
+    <a href="#compile">torch.compile</a>
     <a href="#install">Installing PyTorch</a>
     <a href="#running">Running it</a>
   </nav>
@@ -166,11 +168,11 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <section id="pytorch">
   <h2>PyTorch</h2>
   <p>The simulator has three steps. It builds the TCC matrix from the light source and the lens, takes the leading eigenvectors of the TCC as coherent modes, and filters the mask with each mode to get the aerial image. The <a href="index.html#simulation">walkthrough</a> explains each step.</p>
-  <p><code>src/simulator.py</code> has one implementation of these steps for numpy, JAX and PyTorch. It is written against an array namespace, and <code>--backend torch</code> runs it with PyTorch tensors, in float64 and complex128 like the scipy code. Nothing is compiled. PyTorch runs each operation as it is called.</p>
+  <p><code>src/simulator.py</code> has one implementation of these steps for numpy, JAX and PyTorch. It is written against an array namespace, and <code>--backend torch</code> runs it with PyTorch tensors, in float64 and complex128 like the scipy code. By default nothing is compiled, and PyTorch runs each operation as it is called. <code>--jit</code> compiles the same code with <a href="#compile"><code>torch.compile</code></a>.</p>
   <div class="steps">
     <div class="card step"><span class="n">1</span><h3>TCC matrix</h3><span class="muted">Matrix products over the source points, 128 at a time.</span><span class="lib"><span>numpy, BLAS</span><b>torch</b></span></div>
     <div class="card step"><span class="n">2</span><h3>Coherent modes</h3><span class="muted"><code>eigh</code> computes every eigenvector. scipy is asked for the leading 25 only.</span><span class="lib"><span>scipy, LAPACK</span><b>torch.linalg</b></span></div>
-    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">One inverse FFT for each of the 24 modes.</span><span class="lib"><span>scipy.fft</span><b>scipy.fft on torch.fft</b></span></div>
+    <div class="card step"><span class="n">3</span><h3>Aerial image</h3><span class="muted">One inverse FFT for each of the 24 modes.</span><span class="lib"><span>scipy.fft</span><b>torch.fft</b></span></div>
   </div>
   <p>The one-image cases below time step 3 only, with the same modes for scipy and PyTorch. In the focus sweep, PyTorch runs all three steps. Every timed image is checked against the numpy image, and the largest difference was 6e-16.</p>
 </section>
@@ -194,6 +196,32 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   </details>
 </section>
 
+<section id="compile">
+  <h2>torch.compile</h2>
+  <p><code>--jit</code> wraps the mode build and the propagation in <code>torch.compile</code>, with its default settings. Each is traced as one graph, with the loops over source batches and modes unrolled. The images are the same, to 6e-16.</p>
+  <p>Compiled, PyTorch is 1.7 to 1.9 times faster on the CPU. On the GPU the gain is 9 to 13%.</p>
+  <div class="card" style="display:grid;gap:22px">
+    <div class="legend">
+      <span><span class="swatch" style="background:var(--cpu-eager)"></span>CPU, eager</span>
+      <span><span class="swatch" style="background:var(--cpu)"></span>CPU, compiled</span>
+      <span><span class="swatch" style="background:var(--gpu-eager)"></span>GPU, eager</span>
+      <span><span class="swatch" style="background:var(--gpu)"></span>GPU, compiled</span>
+    </div>
+    <div class="bars" id="compile-bars"></div>
+  </div>
+  <p class="muted small">Median of three runs, measured as above, eager and compiled in the same session. Each pair of bars is scaled to its eager time. The eager times are from this later session and differ from the results above on the CPU, where runs vary.</p>
+  <p class="muted small">On the CPU one compiled run in three was as slow as eager, at 1024 px and in the sweep. The table has the range for each case.</p>
+  <details>
+    <summary>Show as a table</summary>
+    <table id="compile-table"><thead><tr><th>Case</th><th>Device</th><th>Eager (ms)</th><th>Compiled (ms)</th><th>Speedup</th></tr></thead><tbody></tbody></table>
+  </details>
+  <h3>The first image pays for the compilation</h3>
+  <p>PyTorch keeps compiled code on disk, so a later process compiles faster than the first. Eager, the first image takes about 0.1 s.</p>
+  <div class="card">
+    <table id="first-table"><thead><tr><th>First image</th><th>Device</th><th>Empty compile cache</th><th>Later processes</th></tr></thead><tbody></tbody></table>
+  </div>
+</section>
+
 <section id="install">
   <h2>Installing PyTorch</h2>
   <p>PyTorch publishes one build of <code>torch</code> for the CPU and one for each CUDA version, all under the same name. Each build has its own package index, and the selector on <a href="https://pytorch.org/get-started/locally/">pytorch.org</a> gives the one to use. The wheels here are used as published, without <a href="index.html#variants">wheel variants</a>.</p>
@@ -207,7 +235,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   <p>On an NVIDIA GPU with a CUDA 13.4 driver:</p>
   <div class="cmd"><button type="button" data-copy>Copy</button><pre>SCIPY_ARRAY_API=1 uv run <span class="opt">--no-config --with</span> torch <span class="opt">--index</span> <span class="url">https://download.pytorch.org/whl/cu134</span> \
     src/lithography.py <span class="opt">--backend</span> torch <span class="opt">--compare-backends --device</span> cuda</pre></div>
-  <p class="muted"><code>--compare-backends</code> times one image, <code>--focus-sweep</code> runs the focus sweep, and <code>--self-test</code> checks the PyTorch images against numpy. <code>SCIPY_ARRAY_API=1</code> lets scipy 1.18 take PyTorch tensors. <code>--device auto</code> uses the GPU when it can and falls back to the CPU otherwise.</p>
+  <p class="muted"><code>--compare-backends</code> times one image, <code>--focus-sweep</code> runs the focus sweep, and <code>--self-test</code> checks the PyTorch images against numpy. <code>--jit</code> compiles with <code>torch.compile</code>. <code>SCIPY_ARRAY_API=1</code> lets scipy 1.18 take PyTorch tensors. <code>--device auto</code> uses the GPU when it can and falls back to the CPU otherwise.</p>
   <div class="links">
     <a class="link-button" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/array-backends.md">The shared implementation</a>
     <a class="link-button secondary" href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/pytorch.md">Full report</a>
@@ -262,6 +290,30 @@ for (const [title, description, t] of CASES) {
 for (const [id, t, key] of [["hero-gpu-image", image(1024), "gpu"], ["hero-gpu-sweep", sweep, "gpu"], ["hero-cpu-image", image(1024), "cpu"]]) {
   el(id).textContent = Charts.times(t.scipy / t[key]);
   Charts.pairBars(el(id).parentElement, [{name: "scipy", color: "scipy", value: t.scipy}, {name: "PyTorch", color: key, value: t[key]}]);
+}
+
+// torch.compile: eager and compiled side by side, for each case and device
+const DEVICES = [["cpu", "cpu", "CPU"], ["cu134", "gpu", "GPU"]];
+const ranged = (value, range) => range[1] - range[0] < 0.05 * value ? value.toFixed(1) : `${value.toFixed(1)} (${range.map(v => v.toFixed(1)).join(" to ")})`;
+const seconds = value => `${(value / 1000).toFixed(1)} s`;
+const compiledOf = (results, env, size) => results.find(r => r.environment === env && (size === undefined || r.size === size));
+const COMPILED_CASES = [
+  ["One image, 512 px", TORCH.compiled.per_image.results, 512],
+  ["One image, 1024 px", TORCH.compiled.per_image.results, 1024],
+  ["Focus sweep, 16 × 512 px", TORCH.compiled.focus_sweep.results, undefined],
+];
+const compileBars = el("compile-bars"), compileBody = document.querySelector("#compile-table tbody"), firstBody = document.querySelector("#first-table tbody");
+for (const [title, results, size] of COMPILED_CASES) {
+  for (const [env, color, device] of DEVICES) {
+    const r = compiledOf(results, env, size), speedup = r.eager / r.compiled;
+    const label = speedup < 1.5 ? `${speedup.toFixed(2)}×` : Charts.times(speedup);
+    compileBars.append(Charts.barCase({title: `${title}, ${device}`, max: r.eager, series: [
+      {name: `${device}, eager`, color: `${color}-eager`, value: r.eager},
+      {name: `${device}, compiled`, color, value: r.compiled, label},
+    ]}));
+    addRow(compileBody, [title, device, ranged(r.eager, r.eager_range), ranged(r.compiled, r.compiled_range), label]);
+    if (size) addRow(firstBody, [`${size} px`, device, seconds(r.first_image_empty_cache), seconds(r.first_image_cached)]);
+  }
 }
 el("host").textContent = `Measured with src/lithography.py --backend torch on ${TORCH.host}. ${TORCH.python}, torch ${TORCH.environments.cpu.torch} and ${TORCH.environments.cu134.torch}, numpy ${TORCH.packages.numpy}, scipy ${TORCH.packages.scipy} from PyPI, ${TORCH.date}.`;
 

@@ -356,8 +356,9 @@ def build_parser() -> argparse.ArgumentParser:
                          help="compare a 16-focus sweep with independently built modes")
     parser.add_argument("--backend", choices=("numpy", "jax", "torch"), default="numpy")
     parser.add_argument("--device", choices=("cpu", "cuda", "auto"), default="cpu")
-    parser.add_argument("--no-jit", dest="jit", action="store_false",
-                        help="disable JAX compilation; NumPy and PyTorch run eagerly")
+    parser.add_argument("--jit", action=argparse.BooleanOptionalAction,
+                        help="compile the kernels with jax.jit or torch.compile "
+                        "(default: on for JAX, off for PyTorch)")
     parser.add_argument("--sizes", type=_integer(3), nargs="+", default=[512, 1024],
                         help="grids for --compare-backends")
     parser.add_argument("--json", action="store_true", help="comparison results as JSON")
@@ -600,7 +601,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         xp, device = array_backend(args.backend, args.device)
-        args.jit = args.jit and is_jax_namespace(xp)
+        if args.jit and xp is np:
+            raise ValueError("--jit requires --backend jax or torch")
+        args.jit = is_jax_namespace(xp) if args.jit is None else args.jit
         execution = {} if xp is np else dict(xp=xp, device=device, jit=args.jit)
         if args.describe_environment:
             print(json.dumps(describe_environment(**execution), indent=2))

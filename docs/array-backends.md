@@ -42,7 +42,9 @@ SCIPY_ARRAY_API=1 uv run --no-config --python 3.13 --with torch \
 - `--json` prints the comparison results as JSON.
 - `--device` is `cpu`, `cuda` or `auto`. `cuda` fails if the backend has no
   CUDA device, and `auto` uses the GPU if there is one and otherwise the CPU.
-- `--no-jit` turns off JAX compilation. PyTorch always runs eagerly.
+- `--jit` and `--no-jit` turn compilation on and off, with `jax.jit` for JAX
+  and `torch.compile` for PyTorch. It is on by default for JAX and off for
+  PyTorch.
 
 The other options, such as `--mask`, `--focus-nm`, `--output-dir` and
 `--benchmark`, work with every backend.
@@ -64,7 +66,7 @@ host_image = sim.to_numpy(image)
 ```
 
 `simulate_aerial_image` returns a numpy array, and `propagate` returns an
-array of the backend. `jit=True` is only accepted with JAX.
+array of the backend. `jit=True` compiles with `jax.jit` or `torch.compile`.
 
 ## How it works
 
@@ -95,8 +97,8 @@ device. All backends compute in float64 and complex128.
 numpy-only `simulator.py` and `lithography.py` from before this
 implementation, at `3971ccf`, kept unchanged.
 [`tests/test_reference_impl.py`](../tests/test_reference_impl.py) compares
-every backend with it, with `rtol=1e-14` and `atol=1e-15`: numpy, JAX with
-and without `jit`, and PyTorch, on the CPU and on CUDA if there is a GPU. The
+every backend with it, with `rtol=1e-14` and `atol=1e-15`: numpy, and JAX and
+PyTorch with and without `jit`, on the CPU and on CUDA if there is a GPU. The
 cases cover odd and even grids, positive and negative defocus, and several
 masks. The copy is itself checked against the images in `tests/reference.npz`.
 

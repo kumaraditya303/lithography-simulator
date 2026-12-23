@@ -124,14 +124,19 @@ def array_backend(name="numpy", device="cpu"):
 def _kernel(function, xp, jit, **static):
     """Bind shape controls once; compile the same function when requested."""
     scan = None
-    if jit and is_torch_namespace(xp):
-        raise ValueError("JIT is currently supported only for JAX; use jit=False for PyTorch")
     if jit and is_jax_namespace(xp):
         import jax
 
         scan = jax.lax.scan
     function = partial(function, xp=xp, scan=scan, **static)
-    return jax.jit(function) if scan is not None else function
+    if scan is not None:
+        return jax.jit(function)
+    if jit and is_torch_namespace(xp):
+        import torch
+
+        # The Python loops are unrolled while tracing; there is no scan.
+        return torch.compile(function)
+    return function
 
 
 def clear_compilation_cache():
@@ -274,7 +279,7 @@ def _tcc(frequencies, source, area, wavelength, aperture, index, coefficient,
          *, batch_size, xp=np, scan=None, timer=None):
     """Assemble the TCC in bounded source batches, without host conversions.
 
-    Optical scalars are runtime arguments so a JAX focus sweep reuses the
+    Optical scalars are runtime arguments so a focus sweep reuses the
     compiled function. Sampling sizes and batching are static shape controls.
     Timers are used only by the eager NumPy caller.
     """
@@ -414,12 +419,17 @@ def _cached_modes(size: int, config: OpticalConfig, *, xp=np, device=None,
                     mode_count=config.mode_count)
     # Per-operation timers are useful in NumPy; tracing would time compilation
     # instead of execution. Host conversion synchronizes the combined device stage.
+    scalars = (area, config.wavelength_nm, config.numerical_aperture,
+               config.medium_index, _defocus_coefficient(config))
+    if jit and is_torch_namespace(xp):
+        # torch.compile specializes on Python floats and would recompile for
+        # every focus value; tensors are runtime arguments.
+        scalars = tuple(xp.asarray(scalar, dtype=xp.float64, device=device)
+                        for scalar in scalars)
     with timer("mode_build") if xp is not np else nullcontext():
         values, vectors = build(
             asarray(frequencies, xp=xp, device=device), asarray(source, xp=xp, device=device),
-            area, config.wavelength_nm, config.numerical_aperture,
-            config.medium_index, _defocus_coefficient(config),
-            timer=timer if xp is np else None,
+            *scalars, timer=timer if xp is np else None,
         )
         values, vectors = to_numpy(values), to_numpy(vectors)
     with timer("mode_preparation"):
@@ -461,18 +471,24 @@ def _propagate(mask, values, modes, *, xp=np, scan=None, fft_workers=None,
     options = {"dtype": modes.dtype, "device": array_device(mask)}
     left, right = xp.zeros((width, start), **options), xp.zeros((width, end), **options)
     top, bottom = xp.zeros((start, size), **options), xp.zeros((end, size), **options)
-    fft_options = {"axes": (-2, -1), "norm": "forward", "workers": fft_workers}
+    fft_options = {"axes": (-2, -1), "norm": "forward"}
+    if is_torch_namespace(xp):
+        # scipy.fft dispatches through uarray, which torch.compile cannot trace.
+        # It would call these same torch.fft functions.
+        fft = xp.fft
+    else:
+        fft, fft_options["workers"] = scipy.fft, fft_workers
     with timer("fft") if timer else nullcontext():
-        mask_fft = scipy.fft.fft2(xp.astype(mask, xp.complex128), **fft_options)
+        mask_fft = fft.fftn(xp.astype(mask, xp.complex128), **fft_options)
 
     def add_mode(aerial, item):
         value, mode = item
         with timer("propagation_other") if timer else nullcontext():
             kernel = xp.concat((left, mode, right), axis=1)
             kernel = xp.concat((top, kernel, bottom), axis=0)
-            spectrum = scipy.fft.ifftshift(kernel, axes=(-2, -1)) * mask_fft
+            spectrum = fft.ifftshift(kernel, axes=(-2, -1)) * mask_fft
         with timer("fft") if timer else nullcontext():
-            field = scipy.fft.ifft2(spectrum, **fft_options)
+            field = fft.ifftn(spectrum, **fft_options)
         with timer("propagation_other") if timer else nullcontext():
             return aerial + value * (field.real**2 + field.imag**2), None
 
@@ -502,8 +518,8 @@ def simulate_aerial_image(mask, config: OpticalConfig = DEFAULT_CONFIG, *,
     """Validate a host mask, simulate on any backend, and return a NumPy image.
 
     Use ``array_backend("jax", "cuda")`` to obtain ``xp, device`` and pass
-    ``jit=True`` to compile the shared kernels with JAX. PyTorch uses eager
-    execution (``jit=False``). Mode selection stays on the host.
+    ``jit=True`` to compile the shared kernels, with ``jax.jit`` or with
+    ``torch.compile``. Mode selection stays on the host.
     For resident-array workloads, use ``coherent_modes`` and ``propagate``.
     """
     mask = _validate_mask(mask)

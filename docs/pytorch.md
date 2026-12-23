@@ -70,9 +70,10 @@ The timings below are from the two environments made with `uv pip install`.
 [`src/simulator.py`](../src/simulator.py) has one implementation of the
 simulation for numpy, JAX and PyTorch, described in
 [array-backends.md](array-backends.md). With `--backend torch` it runs with
-PyTorch tensors, in float64 and complex128. Nothing is compiled. PyTorch runs
-each operation as it is called, and transforms one mode at a time, as the
-SciPy code does.
+PyTorch tensors, in float64 and complex128. By default nothing is compiled:
+PyTorch runs each operation as it is called, and transforms one mode at a
+time, as the SciPy code does. `--jit` compiles the same code with
+`torch.compile`, timed [below](#torchcompile).
 
 - `--compare-backends` times the propagation only. SciPy and PyTorch filter
   the same masks through the same 24 coherent modes, built by numpy's BLAS and
@@ -93,8 +94,8 @@ these runs, on the CPU and the GPU together, was 5.6e-16.
 
 [`tests/test_simulator_backends.py`](../tests/test_simulator_backends.py) and
 [`tests/test_reference_impl.py`](../tests/test_reference_impl.py) run PyTorch
-on the CPU, and on CUDA when there is a GPU. They cover the same cases as for
-JAX, without the jit and eager pair, since nothing is compiled.
+on the CPU, and on CUDA when there is a GPU, with and without `torch.compile`.
+They cover the same cases as for JAX.
 
 ## Timings
 
@@ -146,6 +147,44 @@ sweeps after the first:
 - With SciPy's modes on the CPU, the sweep is slower than SciPy alone.
 - The first sweep took 1805 ms on the CPU and 616 ms on the GPU.
 - Not timed: a sweep at 1024 px, and `torch` from PyPI.
+
+### torch.compile
+
+`--jit` wraps the mode build and the propagation in `torch.compile`, with its
+default settings. Each is traced as one graph, with the loops over source
+batches and modes unrolled. Two changes were needed:
+
+- PyTorch calls `torch.fft` directly. `scipy.fft` dispatches through uarray,
+  which `torch.compile` cannot trace, and that split the propagation into 7
+  graphs.
+- The optical scalars are passed as tensors. As Python floats they are
+  compiled in as constants, and a focus sweep recompiled for every focus
+  value.
+
+Milliseconds, median of three runs, measured as the tables above. The eager
+column is from the same session, with the `torch.fft` change, and the range
+of the three runs is in brackets:
+
+| Measurement | Device | Eager | Compiled | Speedup |
+|---|---|---|---|---|
+| Per image, 512 px | CPU | 112 (78 to 125) | 57.6 (55.0 to 71.0) | 1.9× |
+| Per image, 1024 px | CPU | 225 (222 to 235) | 131 (122 to 307) | 1.7× |
+| Per image, 512 px | RTX 2060 | 13.6 | 12.0 | 1.13× |
+| Per image, 1024 px | RTX 2060 | 47.9 | 42.3 | 1.13× |
+| Focus sweep, 16 × 512 px | CPU | 1582 (1524 to 1705) | 876 (846 to 1626) | 1.8× |
+| Focus sweep, 16 × 512 px | RTX 2060 | 454 | 418 | 1.09× |
+
+- On the GPU the three runs agreed within 3%. On the CPU one compiled run in
+  three was as slow as eager, at 1024 px and in the sweep.
+- Of the sweep, the modes took 258 ms compiled and 308 ms eager on the CPU,
+  and 224 ms and 232 ms on the GPU.
+- The first image pays for the compilation: 6.7 s on the CPU and 10.4 s on
+  the GPU at 512 px, with an empty compile cache. PyTorch keeps compiled code
+  on disk, and in later processes the first image took 2.2 s and 2.4 s.
+  Eager, it takes 0.1 s.
+- The largest difference from the numpy images was 6.1e-16.
+- These figures are under `compiled` in
+  [`data/torch-benchmark.json`](data/torch-benchmark.json).
 
 ### Variation between runs
 

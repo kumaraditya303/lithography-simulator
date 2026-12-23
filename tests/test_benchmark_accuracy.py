@@ -46,7 +46,8 @@ def test_accuracy_requires_all_images():
 
 @pytest.fixture(params=[("jax", "cpu", False), ("jax", "cpu", True),
                         ("jax", "cuda", True), ("torch", "cpu", False),
-                        ("torch", "cuda", False)])
+                        ("torch", "cpu", True), ("torch", "cuda", False),
+                        ("torch", "cuda", True)])
 def execution(request, monkeypatch):
     backend, device, jit = request.param
     pytest.importorskip(backend)

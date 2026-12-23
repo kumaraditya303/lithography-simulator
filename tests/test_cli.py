@@ -107,11 +107,12 @@ def test_rejects_pickled_mask(tmp_path):
     assert result.returncode == 2 and "allow_pickle" in result.stderr
 
 
-@pytest.mark.parametrize("backend, jit", [("jax", True), ("jax", False), ("torch", False)])
+@pytest.mark.parametrize("backend, jit", [("jax", True), ("jax", False), ("torch", False),
+                                          ("torch", True)])
 def test_backend_uses_shared_cli_and_outputs(tmp_path, backend, jit):
     pytest.importorskip(backend)
     output = tmp_path / "jax-run"
-    options = ["--no-jit"] if backend == "jax" and not jit else []
+    options = ["--jit" if jit else "--no-jit"] if jit != (backend == "jax") else []
     run(*SMALL, "--backend", backend, "--device", "cpu", "--focus-nm", 0, 60,
         "--repeat", 2, "--output-dir", output, *options)
     environment = json.loads((output / "environment.json").read_text())
