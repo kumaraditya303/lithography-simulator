@@ -16,6 +16,12 @@
 .bar-label { position: absolute; top: 0; margin-left: 10px; line-height: 24px; white-space: nowrap; font-size: 1.35rem; font-weight: 800; letter-spacing: -0.02em; }
 .bar-label.base { font-size: 0.9rem; font-weight: 400; letter-spacing: 0; color: var(--muted); }
 
+/* A size on disk: one bar, split into its parts */
+.stack { position: absolute; left: 0; top: 2px; height: 20px; display: flex; gap: 2px; border-radius: 0 4px 4px 0; overflow: hidden; }
+.stack i { flex: 0 1 0; min-width: 2px; }
+.stack i:hover { filter: brightness(1.12); }
+details:has(> table) { overflow-x: auto; }
+
 /* A speedup with the two times it compares */
 .pair-bars { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 8px; align-items: center; margin-top: 12px; }
 .stat .pair-bars span { margin: 0; max-width: none; font-size: 0.75rem; line-height: 1.2; white-space: nowrap; }

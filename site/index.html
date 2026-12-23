@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lithography with wheel variants</title>
-<meta name="claude:search" content="A walkthrough of how chips are printed with light, how a small Python lithography simulator built on numpy and scipy predicts the printed pattern, and how much faster it runs when numpy and scipy share one OpenBLAS through wheel variants. It has a light-path diagram, a mask and image viewer with a focus slider, a benchmark chart and copyable uv commands.">
+<meta name="claude:search" content="A walkthrough of how chips are printed with light, how a small Python lithography simulator built on numpy and scipy predicts the printed pattern, and how much faster it runs when numpy and scipy share one OpenBLAS through wheel variants. It has a light-path diagram, a mask and image viewer with a focus slider, a benchmark chart, a chart of the size on disk of each set of wheels and copyable uv commands.">
 <meta name="description" content="A small lithography simulator written with numpy and scipy: what each step computes, and how wheel variants of numpy and scipy which share one OpenBLAS make a focus sweep 1.8× faster.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Lithography with wheel variants">
@@ -34,6 +34,7 @@
   --mkl: #6c4ee0;
   --jax: #0f9d76;
   --torch: #e4502b;
+  --scipy: #7f8894;
   --amber: #c98a00;
   --code-bg: #0f1722;
   --code-ink: #dbe4ee;
@@ -44,13 +45,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
-    --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --jax: #27c093; --torch: #ff7448; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+    --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --jax: #27c093; --torch: #ff7448; --scipy: #8c96a3; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
-  --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --jax: #27c093; --torch: #ff7448; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+  --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --jax: #27c093; --torch: #ff7448; --scipy: #8c96a3; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
   color-scheme: dark;
 }
 
@@ -236,6 +237,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <a href="#libraries">numpy, scipy and OpenBLAS</a>
     <a href="#variants">Wheel variants</a>
     <a href="#results">Results</a>
+    <a href="#size">Size on disk</a>
     <a href="#jax">JAX and PyTorch</a>
     <a href="#notebook">Notebook</a>
     <a href="#running">Running it</a>
@@ -392,6 +394,18 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
   </details>
 </section>
 
+<section id="size">
+  <h2>Size on disk</h2>
+  <p>The shared OpenBLAS wheels take 136 MB on disk, and PyPI's wheels take 168 MB. PyPI's numpy and scipy each carry an OpenBLAS, and the shared wheels install one, in <code>scipy-openblas64</code>.</p>
+  <p>MKL is much larger. The <code>mkl</code> wheel and the five Intel runtime packages it needs take 928 MB, which makes that environment 1.0 GB.</p>
+  <div class="card" style="display:grid;gap:22px" id="size-chart"></div>
+  <p class="muted small">The size of the files which the packages install, added up from the record of each package. Python itself and <code>.pyc</code> files are not counted. 1 MB is a million bytes.</p>
+  <details>
+    <summary>Show as a table</summary>
+    <table id="size-table"></table>
+  </details>
+</section>
+
 <section id="jax">
   <h2>JAX and PyTorch</h2>
   <p>The same simulation also runs with JAX and PyTorch, on the CPU or an NVIDIA GPU. The speedups below are against scipy, on a GeForce RTX 2060.</p>
@@ -402,7 +416,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
         <div class="stat" data-backend="jax" data-case="image"><b></b><span>one image at 1024 px</span></div>
         <div class="stat" data-backend="jax" data-case="sweep"><b></b><span>focus sweep</span></div>
       </div>
-      <p>JAX compiles numpy-style code for the CPU or a GPU. A wheel variant of <code>jax</code> was also tried as a way to install JAX's CUDA plugin only on machines with an NVIDIA GPU.</p>
+      <p>JAX compiles numpy-style code for the CPU or a GPU. A wheel variant of <code>jax</code> was also tried as a way to install JAX's CUDA plugin only on machines with an NVIDIA GPU. <span data-size="jax"></span></p>
       <div class="links"><a class="link-button" href="jax.html">The simulator with JAX</a></div>
     </div>
     <div class="card backend torch" id="pytorch">
@@ -411,7 +425,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
         <div class="stat" data-backend="torch" data-case="image"><b></b><span>one image at 1024 px</span></div>
         <div class="stat" data-backend="torch" data-case="sweep"><b></b><span>focus sweep</span></div>
       </div>
-      <p>PyTorch was installed from the CPU and CUDA 13.4 wheels on PyTorch's own package indexes.</p>
+      <p>PyTorch was installed from the CPU and CUDA 13.4 wheels on PyTorch's own package indexes. <span data-size="torch"></span></p>
       <div class="links"><a class="link-button" href="torch.html">The simulator with PyTorch</a></div>
     </div>
   </div>
@@ -579,6 +593,17 @@ for (const stat of document.querySelectorAll("[data-backend]")) {
   stat.querySelector("b").textContent = Charts.times(t.scipy / t.gpu);
   Charts.pairBars(stat, [{name: "scipy", color: "pypi", value: t.scipy}, {name, color: key, value: t.gpu}]);
 }
+// Size on disk of each set of wheels, and of the JAX and PyTorch environments
+const SIZE_COLORS = {"numpy": "pypi", "scipy": "scipy", "OpenBLAS and Fortran runtime": "shared", "MKL and Intel runtime": "mkl"};
+const SIZE_ROWS = [
+  ["pypi", "numpy and scipy, each with its own OpenBLAS."],
+  ["shared", "numpy and scipy built for x86-64-v3, and one OpenBLAS in scipy-openblas64."],
+  ["mkl", "The same numpy and scipy built against MKL, with mkl and the Intel runtime."],
+].map(([key, description]) => ({name: SERIES[key], description, install_size: bench.wheels[key].install_size}));
+Charts.sizeBars(document.getElementById("size-chart"), SIZE_ROWS, SIZE_COLORS);
+Charts.sizeTable(document.getElementById("size-table"), SIZE_ROWS, SIZE_COLORS);
+for (const [key, environments, gpu] of [["jax", JAX.environments, "cuda13"], ["torch", TORCH.environments, "cu134"]])
+  document.querySelector(`[data-size="${key}"]`).textContent = `It takes ${Charts.size(environments.cpu.install_size.total_mb)} on disk for the CPU and ${Charts.size(environments[gpu].install_size.total_mb)} for the GPU, with numpy and scipy.`;
 document.getElementById("bench-note").textContent = `Total time, mean of ${bench.mkl_session.processes} processes. ${bench.host}, ${bench.python}, ${bench.date}.`;
 document.getElementById("host").textContent = `Measured with src/lithography.py --benchmark on ${bench.host}.`;
 

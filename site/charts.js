@@ -83,7 +83,68 @@ const Charts = (() => {
     for (let i = 0; i < total; i++) element.append(node("i", i < filled ? "" : "missing"));
   }
 
-  return {barCase, pairBars, times};
+  // One stacked bar per environment, for its size on disk, under a legend.
+  // rows: [{name, description, install_size}], with install_size from
+  // docs/data. colors: the CSS variable of each part, in the order drawn.
+  // Parts under 1 MB are left out.
+  const size = mb => mb >= 999.5 ? `${(mb / 1000).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+  const sizeParts = (rows, colors) => Object.keys(colors).filter(part => rows.some(r => r.install_size.parts.some(p => p.name === part && p.mb >= 1)));
+  function sizeBars(container, rows, colors) {
+    const names = sizeParts(rows, colors), legend = node("div", "legend"), bars = node("div", "bars");
+    const max = Math.max(...rows.map(r => r.install_size.total_mb));
+    for (const name of names) {
+      const item = node("span"), swatch = node("span", "swatch");
+      swatch.style.background = `var(--${colors[name]})`;
+      item.append(swatch, name);
+      legend.append(item);
+    }
+    for (const {name, description, install_size: {total_mb: total, parts}} of rows) {
+      const row = node("div", "case"), track = node("div", "track"), line = node("div", "bar-row"), stack = node("div", "stack");
+      const drawn = names.map(part => parts.find(p => p.name === part)).filter(p => p && p.mb >= 1);
+      stack.style.width = `${100 * total / max}%`;
+      for (const part of drawn) {
+        const segment = node("i");
+        segment.style.flexGrow = part.mb;
+        segment.style.background = `var(--${colors[part.name]})`;
+        segment.addEventListener("pointermove", event => show(size(part.mb), `${part.name}, ${name}`, event.clientX, event.clientY));
+        stack.append(segment);
+      }
+      const text = node("span", "bar-label", size(total));
+      text.style.left = stack.style.width;
+      line.append(stack, text);
+      line.tabIndex = 0;
+      line.setAttribute("role", "img");
+      line.setAttribute("aria-label", `${name}: ${size(total)} on disk. ${drawn.map(p => `${p.name} ${size(p.mb)}`).join(", ")}`);
+      line.addEventListener("pointerleave", hide);
+      line.addEventListener("focus", () => {
+        if (!line.matches(":focus-visible")) return;
+        const box = stack.getBoundingClientRect();
+        show(size(total), name, box.left, box.top);
+      });
+      line.addEventListener("blur", hide);
+      track.append(line);
+      row.append(node("div", "case-name", name));
+      if (description) row.append(node("div", "case-desc", description));
+      row.append(track);
+      bars.append(row);
+    }
+    container.append(legend, bars);
+  }
+  // The same sizes as a table: one row per environment, one column per part.
+  function sizeTable(table, rows, colors) {
+    const names = sizeParts(rows, colors), head = node("tr"), body = node("tbody");
+    for (const text of ["Environment", "Packages", ...names.map(name => `${name} (MB)`), "Total (MB)"]) head.append(node("th", "", text));
+    for (const {name, install_size: {packages, total_mb: total, parts}} of rows) {
+      const tr = node("tr"), mb = part => parts.find(p => p.name === part)?.mb;
+      for (const text of [name, packages, ...names.map(part => mb(part) >= 1 ? Math.round(mb(part)).toLocaleString("en") : "–"), Math.round(total).toLocaleString("en")]) tr.append(node("td", "", text));
+      body.append(tr);
+    }
+    const thead = node("thead");
+    thead.append(head);
+    table.append(thead, body);
+  }
+
+  return {barCase, pairBars, times, size, sizeBars, sizeTable};
 })();
 
 // The scipy, CPU and GPU times of a backend, from jax-data.js or torch-data.js.

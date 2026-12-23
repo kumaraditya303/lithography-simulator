@@ -14,14 +14,58 @@
       "index": "https://download.pytorch.org/whl/cpu",
       "torch": "2.16.0+cpu",
       "packages_installed": 10,
-      "threads": 32
+      "threads": 32,
+      "install_size": {
+        "packages": 13,
+        "total_mb": 1010.5,
+        "parts": [
+          {
+            "name": "numpy and scipy",
+            "mb": 168.2
+          },
+          {
+            "name": "torch",
+            "mb": 799.0
+          },
+          {
+            "name": "Other packages",
+            "mb": 43.4
+          }
+        ]
+      }
     },
     "cu134": {
       "device": "GeForce RTX 2060",
       "index": "https://download.pytorch.org/whl/cu134",
       "torch": "2.16.0+cu134",
       "packages_installed": 31,
-      "threads": 32
+      "threads": 32,
+      "install_size": {
+        "packages": 34,
+        "total_mb": 5951.5,
+        "parts": [
+          {
+            "name": "numpy and scipy",
+            "mb": 168.2
+          },
+          {
+            "name": "torch",
+            "mb": 1172.6
+          },
+          {
+            "name": "triton",
+            "mb": 1012.4
+          },
+          {
+            "name": "NVIDIA libraries",
+            "mb": 3554.4
+          },
+          {
+            "name": "Other packages",
+            "mb": 44.1
+          }
+        ]
+      }
     }
   },
   "per_image": {
@@ -261,5 +305,6 @@
     "rtol": 1e-14,
     "atol": 1e-15,
     "max_abs_error": 5.551115123125783e-16
-  }
+  },
+  "install_size_note": "Installed size in MB (1e6 bytes) of the packages a run needs, added up from their RECORD files by docs/measure_install_size.py. Python, .pyc files and test tools are not counted."
 }

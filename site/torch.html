@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The lithography simulator with PyTorch</title>
-<meta name="claude:search" content="How the lithography simulator runs with PyTorch on the CPU and on an NVIDIA GPU, compared with scipy: per-image and focus sweep timings as bar charts, eager and compiled with torch.compile, with the CPU and CUDA 13.4 wheels from the PyTorch package indexes installed by uv.">
+<meta name="claude:search" content="How the lithography simulator runs with PyTorch on the CPU and on an NVIDIA GPU, compared with scipy: per-image and focus sweep timings as bar charts, eager and compiled with torch.compile, with the CPU and CUDA 13.4 wheels from the PyTorch package indexes installed by uv, and a chart of the size on disk of each.">
 <meta name="description" content="The lithography simulator run with PyTorch on the CPU and on an NVIDIA GPU, compared with scipy, with the wheels from PyTorch's own package indexes.">
 <meta property="og:type" content="article">
 <meta property="og:title" content="The lithography simulator with PyTorch">
@@ -97,6 +97,8 @@ button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px soli
 
 /* Bar charts: the eager bar is a tint of its device's colour */
 :root { --cpu-eager: color-mix(in srgb, var(--cpu) 38%, var(--surface)); --gpu-eager: color-mix(in srgb, var(--gpu) 38%, var(--surface)); }
+/* Size on disk */
+:root { --other: color-mix(in srgb, var(--scipy) 50%, var(--ink)); }
 
 /* Tables */
 details summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
@@ -161,6 +163,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <a href="#results">Results</a>
     <a href="#compile">torch.compile</a>
     <a href="#install">Installing PyTorch</a>
+    <a href="#size">Size on disk</a>
     <a href="#running">Running it</a>
   </nav>
 </section>
@@ -225,6 +228,18 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <section id="install">
   <h2>Installing PyTorch</h2>
   <p>PyTorch publishes one build of <code>torch</code> for the CPU and one for each CUDA version, all under the same name. Each build has its own package index, and the selector on <a href="https://pytorch.org/get-started/locally/">pytorch.org</a> gives the one to use. The wheels here are used as published, without <a href="index.html#variants">wheel variants</a>.</p>
+</section>
+
+<section id="size">
+  <h2>Size on disk</h2>
+  <p>The CPU build takes 1.0 GB on disk, with numpy and scipy. The CUDA 13.4 build takes 6.0 GB, six times as much.</p>
+  <p><code>torch</code> itself is 1.2 GB in the CUDA build, against 0.8 GB. The rest is 3.6 GB of NVIDIA libraries and 1.0 GB of <code>triton</code>, which <code>torch.compile</code> can use on a GPU.</p>
+  <div class="card" style="display:grid;gap:22px" id="size-chart"></div>
+  <p class="muted small">The size of the files which the packages install, added up from the record of each package. Python itself and <code>.pyc</code> files are not counted. 1 MB is a million bytes.</p>
+  <details>
+    <summary>Show as a table</summary>
+    <table id="size-table"></table>
+  </details>
 </section>
 
 <section id="running">
@@ -315,6 +330,15 @@ for (const [title, results, size] of COMPILED_CASES) {
     if (size) addRow(firstBody, [`${size} px`, device, seconds(r.first_image_empty_cache), seconds(r.first_image_cached)]);
   }
 }
+// Size on disk of the two environments
+const SIZE_COLORS = {"numpy and scipy": "scipy", "Other packages": "other", "torch": "cpu", "triton": "gpu-eager", "NVIDIA libraries": "gpu"};
+const SIZE_ROWS = [
+  ["PyTorch for the CPU", "torch from the cpu index and the 9 packages it needs, with numpy and scipy.", "cpu"],
+  ["PyTorch for CUDA 13.4", "torch from the cu134 index and the 30 packages it needs, with numpy and scipy.", "cu134"],
+].map(([name, description, env]) => ({name, description, install_size: TORCH.environments[env].install_size}));
+Charts.sizeBars(el("size-chart"), SIZE_ROWS, SIZE_COLORS);
+Charts.sizeTable(el("size-table"), SIZE_ROWS, SIZE_COLORS);
+
 el("host").textContent = `Measured with src/lithography.py --backend torch on ${TORCH.host}. ${TORCH.python}, torch ${TORCH.environments.cpu.torch} and ${TORCH.environments.cu134.torch}, numpy ${TORCH.packages.numpy}, scipy ${TORCH.packages.scipy} from PyPI, ${TORCH.date}.`;
 
 // Hero: the 16 aerial images of the focus sweep in a 4 × 4 grid

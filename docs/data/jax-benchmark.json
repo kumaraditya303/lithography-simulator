@@ -16,6 +16,24 @@
       "versions": {
         "jax": "0.12.2",
         "jaxlib": "0.12.2"
+      },
+      "install_size": {
+        "packages": 7,
+        "total_mb": 492.9,
+        "parts": [
+          {
+            "name": "numpy and scipy",
+            "mb": 168.2
+          },
+          {
+            "name": "JAX",
+            "mb": 324.5
+          },
+          {
+            "name": "Other packages",
+            "mb": 0.3
+          }
+        ]
       }
     },
     "cuda13": {
@@ -26,6 +44,28 @@
         "jax": "0.12.2",
         "jaxlib": "0.12.2",
         "jax-cuda13-plugin": "0.12.2"
+      },
+      "install_size": {
+        "packages": 23,
+        "total_mb": 4297.5,
+        "parts": [
+          {
+            "name": "numpy and scipy",
+            "mb": 168.3
+          },
+          {
+            "name": "JAX",
+            "mb": 324.5
+          },
+          {
+            "name": "CUDA plugin",
+            "mb": 436.7
+          },
+          {
+            "name": "NVIDIA libraries",
+            "mb": 3368.1
+          }
+        ]
       }
     }
   },
@@ -158,5 +198,6 @@
     "rtol": 1e-14,
     "atol": 1e-15,
     "max_abs_error": 5.551115123125783e-16
-  }
+  },
+  "install_size_note": "Installed size in MB (1e6 bytes) of the packages a run needs, added up from their RECORD files by docs/measure_install_size.py. Python, .pyc files and test tools are not counted."
 }

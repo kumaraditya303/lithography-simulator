@@ -8,21 +8,97 @@
     "pypi": {
       "label": "PyPI wheels",
       "openblas_pools": 2,
-      "process_threads": 190
+      "process_threads": 190,
+      "install_size": {
+        "packages": 2,
+        "total_mb": 168.3,
+        "parts": [
+          {
+            "name": "OpenBLAS and Fortran runtime",
+            "mb": 58.7
+          },
+          {
+            "name": "numpy",
+            "mb": 28.9
+          },
+          {
+            "name": "scipy",
+            "mb": 80.7
+          }
+        ]
+      }
     },
     "index": {
       "label": "Index openblas variant",
-      "openblas_pools": 2
+      "openblas_pools": 2,
+      "install_size": {
+        "packages": 2,
+        "total_mb": 177.3,
+        "parts": [
+          {
+            "name": "OpenBLAS and Fortran runtime",
+            "mb": 69.4
+          },
+          {
+            "name": "numpy",
+            "mb": 28.6
+          },
+          {
+            "name": "scipy",
+            "mb": 79.3
+          }
+        ]
+      }
     },
     "shared": {
       "label": "Shared OpenBLAS variant",
       "openblas_pools": 1,
-      "process_threads": 127
+      "process_threads": 127,
+      "install_size": {
+        "packages": 3,
+        "total_mb": 136.0,
+        "parts": [
+          {
+            "name": "OpenBLAS and Fortran runtime",
+            "mb": 32.3
+          },
+          {
+            "name": "numpy",
+            "mb": 24.4
+          },
+          {
+            "name": "scipy",
+            "mb": 79.2
+          }
+        ]
+      }
     },
     "mkl": {
       "label": "Shared MKL variant",
       "blas_pools": 1,
-      "process_threads": 95
+      "process_threads": 95,
+      "install_size": {
+        "packages": 8,
+        "total_mb": 1034.9,
+        "parts": [
+          {
+            "name": "OpenBLAS and Fortran runtime",
+            "mb": 3.4
+          },
+          {
+            "name": "MKL and Intel runtime",
+            "mb": 928.0
+          },
+          {
+            "name": "numpy",
+            "mb": 24.4
+          },
+          {
+            "name": "scipy",
+            "mb": 79.0
+          }
+        ]
+      }
     }
   },
   "cases": [
@@ -148,5 +224,6 @@
         }
       }
     ]
-  }
+  },
+  "install_size_note": "Installed size in MB (1e6 bytes) of the packages a run needs, added up from their RECORD files by docs/measure_install_size.py. Python, .pyc files and test tools are not counted."
 }
