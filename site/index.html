@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Lithography with wheel variants</title>
 <meta name="claude:search" content="A walkthrough of how chips are printed with light, how a small Python lithography simulator built on numpy and scipy predicts the printed pattern, and how much faster it runs when numpy and scipy share one OpenBLAS through wheel variants. It has a light-path diagram, a mask and image viewer with a focus slider, a benchmark chart and copyable uv commands.">
+<meta name="description" content="A small lithography simulator written with numpy and scipy: what each step computes, and how wheel variants of numpy and scipy which share one OpenBLAS make a focus sweep 1.8× faster.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Lithography with wheel variants">
+<meta property="og:description" content="A small lithography simulator written with numpy and scipy: what each step computes, and how wheel variants of numpy and scipy which share one OpenBLAS make a focus sweep 1.8× faster.">
+<meta property="og:url" content="https://kumaraditya303.github.io/lithography-simulator/">
+<meta property="og:image" content="https://kumaraditya303.github.io/lithography-simulator/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A mask of contact holes, and the aerial image it prints">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -20,6 +31,8 @@
   --pypi: #b9bfc8;
   --shared: #257de0;
   --mkl: #6c4ee0;
+  --jax: #0f9d76;
+  --torch: #e4502b;
   --amber: #c98a00;
   --code-bg: #0f1722;
   --code-ink: #dbe4ee;
@@ -30,13 +43,13 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
-    --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+    --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --jax: #27c093; --torch: #ff7448; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
     color-scheme: dark;
   }
 }
 :root[data-theme="dark"] {
   --bg: #0b1017; --surface: #121a24; --ink: #e8edf3; --muted: #95a0ad; --line: #232e3b;
-  --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
+  --pypi: #59636f; --shared: #338ced; --mkl: #9179ff; --jax: #27c093; --torch: #ff7448; --amber: #e0a526; --code-bg: #070b10; --code-ink: #dbe4ee;
   color-scheme: dark;
 }
 
@@ -59,7 +72,7 @@ button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px 
 
 /* Hero */
 .hero { gap: 28px; }
-.hero-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px; align-items: center; }
+.hero-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px; align-items: start; }
 .hero-text { display: grid; gap: 20px; }
 .hero-art { margin: 0; display: grid; gap: 8px; }
 .hero-art canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(14, 61, 126, 0.55); }
@@ -149,17 +162,34 @@ th:first-child, td:first-child { text-align: left; }
 .link-button { font: 600 0.95rem var(--display); background: var(--amber); color: #141a22; border-radius: 8px; padding: 9px 18px; text-decoration: none; }
 .link-button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .link-button:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
-.cmd + .cmd { margin-top: -8px; }
 
 /* Commands */
 .cmd { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 84px 14px 16px; overflow-x: auto; }
 .cmd pre { margin: 0; font: 0.85rem/1.6 var(--mono); }
-.cmd button { position: absolute; top: 8px; right: 8px; font: 500 0.75rem var(--display); background: #233042; color: var(--code-ink);
+.cmd button { position: absolute; top: 8px; right: 8px; font: 500 0.75rem var(--display); background: #2e3f57; color: #ffffff;
   border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 24px; }
 
+/* JAX and PyTorch */
+.backends { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.backend { display: grid; gap: 16px; grid-template-rows: auto auto 1fr auto; }
+.backend p { font-size: 0.95rem; color: var(--muted); }
+.backend .stats { margin-top: 0; gap: 32px; }
+.backend .stat b { font-size: 2.4rem; }
+.backend.jax .stat b { color: var(--jax); }
+.backend.torch .stat b { color: var(--torch); }
+
+/* Top bar and footer links */
+.topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 0.9rem; }
+.topbar a, .footer-links a { color: var(--muted); text-decoration: none; }
+.topbar a:hover, .footer-links a:hover { color: var(--ink); text-decoration: underline; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 0.9rem; }
+.footer-links a { color: var(--ink); }
+.card:has(> table) { overflow-x: auto; }
+.cmd button:hover { background: #3b5070; }
+
 @media (max-width: 720px) {
-  .pools, .steps, .hero-top { grid-template-columns: 1fr; }
+  .pools, .steps, .hero-top, .backends { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -167,9 +197,10 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <main>
 
 <section class="hero">
+  <div class="topbar"><span></span><a href="https://github.com/kumaraditya303/lithography-simulator">Source on GitHub</a></div>
+  <h1>Simulating how a chip is printed, and making it faster with wheel variants</h1>
   <div class="hero-top">
   <div class="hero-text">
-  <h1>Simulating how a chip is printed, and making it faster with wheel variants</h1>
   <p class="lead">Computational lithography predicts the pattern which a photomask prints on a silicon wafer. Chip makers run these simulations many times for every mask, across many focus settings, before the mask is made. Most of the time goes to dense linear algebra, which in Python means numpy and scipy and the BLAS library they are built against.</p>
   <p class="lead">This page walks through a small lithography simulator written with numpy and scipy, what each step of it computes, and how wheel variants of numpy and scipy which share one OpenBLAS make a focus sweep 1.8× faster, with the same code and the same package versions.</p>
   <div class="stats">
@@ -189,8 +220,7 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
     <a href="#libraries">numpy, scipy and OpenBLAS</a>
     <a href="#variants">Wheel variants</a>
     <a href="#results">Results</a>
-    <a href="#jax">JAX</a>
-    <a href="#pytorch">PyTorch</a>
+    <a href="#jax">JAX and PyTorch</a>
     <a href="#notebook">Notebook</a>
     <a href="#running">Running it</a>
   </nav>
@@ -321,18 +351,27 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 </section>
 
 <section id="jax">
-  <h2>JAX</h2>
-  <p>The same simulation also runs with JAX, which compiles numpy-style code for the CPU or a GPU. On a GeForce RTX 2060, one 1024 px image is 13.6× faster than with scipy, and a focus sweep 7.2× faster. A wheel variant of <code>jax</code> was also tried as a way to install JAX's CUDA plugin only on machines with an NVIDIA GPU.</p>
-  <div class="links">
-    <a class="link-button" href="jax.html">The simulator with JAX</a>
-  </div>
-</section>
-
-<section id="pytorch">
-  <h2>PyTorch</h2>
-  <p>The simulation also runs with PyTorch, using the CPU and CUDA 13.4 wheels from PyTorch's own package indexes. On a GeForce RTX 2060, one 1024 px image is 11.1× faster than with scipy, and a focus sweep 7.5× faster.</p>
-  <div class="links">
-    <a class="link-button" href="torch.html">The simulator with PyTorch</a>
+  <h2>JAX and PyTorch</h2>
+  <p>The same simulation also runs with JAX and PyTorch, on the CPU or an NVIDIA GPU. The speedups below are against scipy, on a GeForce RTX 2060.</p>
+  <div class="backends">
+    <div class="card backend jax">
+      <h3>JAX</h3>
+      <div class="stats">
+        <div class="stat"><b>13.6×</b><span>one image at 1024 px</span></div>
+        <div class="stat"><b>7.2×</b><span>focus sweep</span></div>
+      </div>
+      <p>JAX compiles numpy-style code for the CPU or a GPU. A wheel variant of <code>jax</code> was also tried as a way to install JAX's CUDA plugin only on machines with an NVIDIA GPU.</p>
+      <div class="links"><a class="link-button" href="jax.html">The simulator with JAX</a></div>
+    </div>
+    <div class="card backend torch" id="pytorch">
+      <h3>PyTorch</h3>
+      <div class="stats">
+        <div class="stat"><b>11.1×</b><span>one image at 1024 px</span></div>
+        <div class="stat"><b>7.5×</b><span>focus sweep</span></div>
+      </div>
+      <p>PyTorch was installed from the CPU and CUDA 13.4 wheels on PyTorch's own package indexes.</p>
+      <div class="links"><a class="link-button" href="torch.html">The simulator with PyTorch</a></div>
+    </div>
   </div>
 </section>
 
@@ -353,12 +392,21 @@ uv venv --no-config --python 3.13
 uv pip install --config-file variants/openblas64.toml numpy scipy scipy-openblas64
 .venv/bin/python src/lithography.py --benchmark</pre></div>
   <p>Without them, the commands below install the WheelNext index's <code>openblas</code> variants, which bundle two OpenBLAS copies like PyPI's wheels and are no faster. They need uv 0.13.16 or later.</p>
-  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 src/lithography.py --benchmark</pre></div>
-  <div class="cmd"><button type="button" data-copy>Copy</button><pre>uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark  # PyPI wheels</pre></div>
+  <div class="cmd"><button type="button" data-copy>Copy</button><pre># WheelNext index wheels
+uv run --python 3.13 src/lithography.py --benchmark
+# PyPI wheels
+uv run --python 3.13 --no-config --reinstall src/lithography.py --benchmark</pre></div>
   <p class="muted">The <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/variant-benchmark.md#building-the-wheels-locally">report</a> has how the wheels are built, and the two workarounds the install command needs.</p>
 </section>
 
 <footer>
+  <nav class="footer-links" aria-label="Links">
+    <a href="https://github.com/kumaraditya303/lithography-simulator">Source on GitHub</a>
+    <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/variant-benchmark.md">Full report</a>
+    <a href="notebook.html">Notebook</a>
+    <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/uv-feedback.md">Feedback on wheel variants in uv</a>
+    <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/LICENSE">Apache License 2.0</a>
+  </nav>
   <p id="host"></p>
   <p>The optical model is adapted from Terminal-Bench-Science (Apache 2.0). It has no resist or etch step and is not calibrated to a real process.</p>
 </footer>

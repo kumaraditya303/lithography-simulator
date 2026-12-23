@@ -23,7 +23,11 @@ def main() -> None:
     notebook = nbformat.read(ROOT / "notebooks" / "lithography.ipynb", as_version=4)
     html, _ = HTMLExporter().from_notebook_node(notebook)
     html = html.replace('href="../', f'href="{REPOSITORY}')
-    html = html.replace("<title>Notebook</title>", "<title>Computational lithography, step by step</title>")
+    html = html.replace(
+        "<title>Notebook</title>",
+        '<title>Computational lithography, step by step</title>\n'
+        '<link rel="icon" href="favicon.svg" type="image/svg+xml">',
+    )
     target = Path(__file__).with_name("notebook.html")
     target.write_text(html)
     print(f"wrote {target} ({target.stat().st_size // 1024} KB)")

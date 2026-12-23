@@ -27,7 +27,7 @@ jobs:
       - name: Collect the page files
         run: |
           mkdir _site
-          cp site/index.html site/data.js site/notebook.html site/jax.html site/jax-data.js site/torch.html site/torch-data.js _site/
+          cp site/index.html site/data.js site/notebook.html site/jax.html site/jax-data.js site/torch.html site/torch-data.js site/favicon.svg site/preview.png _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:

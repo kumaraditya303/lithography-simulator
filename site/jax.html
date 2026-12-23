@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The lithography simulator with JAX</title>
 <meta name="claude:search" content="How the lithography simulator runs with JAX on the CPU and on an NVIDIA GPU, compared with scipy: per-image and focus sweep timings, and an experiment in installing JAX's CUDA plugin with wheel variants in uv.">
+<meta name="description" content="The lithography simulator run with JAX on the CPU and on an NVIDIA GPU, compared with scipy, and an experiment in installing JAX's CUDA plugin with wheel variants.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="The lithography simulator with JAX">
+<meta property="og:description" content="The lithography simulator run with JAX on the CPU and on an NVIDIA GPU, compared with scipy, and an experiment in installing JAX's CUDA plugin with wheel variants.">
+<meta property="og:url" content="https://kumaraditya303.github.io/lithography-simulator/jax.html">
+<meta property="og:image" content="https://kumaraditya303.github.io/lithography-simulator/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A mask of contact holes, and the aerial image it prints">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -59,12 +70,9 @@ a { color: var(--cpu); }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
 button:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 
-.back { font-size: 0.9rem; color: var(--muted); text-decoration: none; }
-.back:hover { color: var(--ink); }
-
 /* Hero */
 .hero { gap: 28px; }
-.hero-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px; align-items: center; }
+.hero-top { display: grid; grid-template-columns: 1.35fr 1fr; gap: 40px; align-items: start; }
 .hero-text { display: grid; gap: 20px; }
 .hero-art { margin: 0; display: grid; gap: 8px; }
 .hero-art canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 16px; box-shadow: 0 24px 60px -28px rgba(8, 110, 84, 0.55); }
@@ -126,12 +134,21 @@ th:first-child, td:first-child { text-align: left; }
 /* Commands */
 .cmd { position: relative; background: var(--code-bg); color: var(--code-ink); border-radius: 10px; padding: 14px 84px 14px 16px; overflow-x: auto; }
 .cmd pre { margin: 0; font: 0.85rem/1.6 var(--mono); }
-.cmd button { position: absolute; top: 8px; right: 8px; font: 500 0.75rem var(--display); background: #233042; color: var(--code-ink);
+.cmd button { position: absolute; top: 8px; right: 8px; font: 500 0.75rem var(--display); background: #2e3f57; color: #ffffff;
   border: 0; border-radius: 6px; padding: 4px 10px; cursor: pointer; }
 .links { display: flex; gap: 10px; flex-wrap: wrap; }
 .link-button { font: 600 0.95rem var(--display); background: var(--amber); color: #141a22; border-radius: 8px; padding: 9px 18px; text-decoration: none; }
 .link-button.secondary { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; border-top: 1px solid var(--line); padding-top: 24px; }
+
+/* Top bar and footer links */
+.topbar { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; font-size: 0.9rem; }
+.topbar a, .footer-links a { color: var(--muted); text-decoration: none; }
+.topbar a:hover, .footer-links a:hover { color: var(--ink); text-decoration: underline; }
+.footer-links { display: flex; flex-wrap: wrap; gap: 6px 20px; font-size: 0.9rem; }
+.footer-links a { color: var(--ink); }
+.card:has(> table) { overflow-x: auto; }
+.cmd button:hover { background: #3b5070; }
 
 @media (max-width: 720px) {
   .steps, .hero-top { grid-template-columns: 1fr; }
@@ -142,10 +159,10 @@ footer { font-size: 0.85rem; color: var(--muted); display: grid; gap: 8px; borde
 <main>
 
 <section class="hero">
-  <a class="back" href="index.html">← Lithography with wheel variants</a>
+  <div class="topbar"><a href="index.html">← Lithography with wheel variants</a><a href="https://github.com/kumaraditya303/lithography-simulator">Source on GitHub</a></div>
+  <h1>The lithography simulator with JAX</h1>
   <div class="hero-top">
   <div class="hero-text">
-  <h1>The lithography simulator with JAX</h1>
   <p class="lead">JAX is a Python library for array computing. Its API follows numpy, and it compiles Python functions with XLA into programs for the CPU or a GPU. The same code runs on either. Which one is used depends on whether JAX's CUDA plugin is installed.</p>
   <p class="lead">This page compares the simulator's scipy code with the same steps run by JAX, on the CPU and on an NVIDIA GPU. It also covers an experiment in installing the right JAX for each machine with wheel variants.</p>
   <div class="stats">
@@ -251,6 +268,12 @@ SCIPY_ARRAY_API=1 .venv/bin/python src/lithography.py --backend jax --compare-ba
 </section>
 
 <footer>
+  <nav class="footer-links" aria-label="Links">
+    <a href="https://github.com/kumaraditya303/lithography-simulator">Source on GitHub</a>
+    <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/jax-variants.md">Full report</a>
+    <a href="https://github.com/kumaraditya303/lithography-simulator/blob/main/docs/array-backends.md">The shared implementation</a>
+    <a href="index.html">The walkthrough</a>
+  </nav>
   <p id="host"></p>
 </footer>
 
